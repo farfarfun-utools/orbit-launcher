@@ -1,0 +1,7 @@
+{
+  "main": "index.html",
+  "preload": "bridge.js",
+  "features": [
+    { "code": "notes", "explain": "便笺", "cmds": ["便笺", "notes"] }
+  ]
+}

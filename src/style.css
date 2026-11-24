@@ -1,0 +1,61 @@
+:root {
+  color-scheme: dark;
+  font-family: Inter, system-ui, sans-serif;
+  color: #f3f2ff;
+  background: #111222;
+  --muted: #adabc7;
+  --border: #373752;
+  --selection: #292748;
+  --accent: #e3ffaf;
+  font-size: 15px;
+}
+*, *::before, *::after { box-sizing: border-box; }
+[hidden] { display: none !important; }
+body { height: 100vh; margin: 0; overflow: hidden; }
+button, input { color: inherit; font: inherit; }
+button { cursor: pointer; }
+button:focus-visible, input:focus-visible { outline: 2px solid #b9a9ff; outline-offset: 2px; }
+.titlebar {
+  display: flex; height: 46px; padding: 0 15px 0 19px; align-items: center; justify-content: space-between;
+  background: #191a2d; border-bottom: 1px solid #31314a; -webkit-app-region: drag;
+}
+.brand, .title-actions { display: flex; align-items: center; gap: 8px; }
+.brand img { width: 21px; height: 21px; }
+.brand strong { font-size: 14px; font-weight: 650; letter-spacing: .03em; }
+.title-actions { -webkit-app-region: no-drag; }
+.title-actions button, #back { border: 0; background: transparent; color: var(--muted); font-size: 22px; width: 36px; height: 36px; border-radius: 8px; }
+.title-actions button:hover, #back:hover { background: var(--selection); color: white; }
+kbd { display: inline-block; min-width: 21px; padding: 2px 5px; border: 1px solid #484661; border-radius: 4px; color: #d2cfe7; font: inherit; font-size: 11px; text-align: center; }
+#launcher { height: calc(100% - 46px); display: flex; flex-direction: column; padding: 17px 19px 0; }
+.search {
+  display: flex; align-items: center; gap: 14px; min-height: 57px; padding: 0 16px;
+  background: #202036; border: 1px solid #525071; border-radius: 12px;
+}
+.search:focus-within { border-color: #b9a9ff; }
+.search-icon { position: relative; flex: 0 0 15px; width: 15px; height: 15px; margin-right: 3px; border: 2px solid #b9a9ff; border-radius: 50%; }
+.search-icon::after { position: absolute; content: ''; width: 7px; height: 2px; background: #b9a9ff; rotate: 45deg; right: -5px; bottom: -2px; }
+.search input { min-width: 0; flex: 1; border: 0; padding: 12px 0; background: transparent; font-size: 18px; }
+.search input:focus-visible { outline: none; }
+input::placeholder { color: var(--muted); opacity: 1; }
+nav { display: flex; flex-wrap: wrap; gap: 8px; margin: 12px 0 9px; }
+nav button { min-height: 35px; padding: 0 13px; border-radius: 7px; border: 1px solid transparent; background: transparent; color: var(--muted); font-size: 13px; }
+nav button[aria-pressed="true"] { color: var(--accent); border-color: #464668; background: #27263f; }
+nav button:hover { color: #fff; }
+#results { flex: 1; min-height: 0; overflow-y: auto; scrollbar-color: #565477 transparent; }
+.option {
+  display: grid; grid-template-columns: 38px minmax(0, 1fr) auto; align-items: center; gap: 11px;
+  min-height: 52px; padding: 5px 12px 5px 8px; border: 1px solid transparent;
+  border-radius: 9px; cursor: pointer;
+}
+.option[aria-selected="true"] { background: var(--selection); border-color: #4d476e; }
+.option-icon { display: grid; place-items: center; width: 34px; height: 34px; border-radius: 7px; background: #333052; color: #d8ceff; font-size: 21px; }
+.option-icon[data-icon="plugin"] { background: #394631; color: var(--accent); }
+.option-name { display: block; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; font-size: 14px; font-weight: 600; }
+.option-hint { display: block; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; color: var(--muted); font-size: 12px; margin-top: 2px; }
+.option-type { color: var(--muted); font-size: 11px; }
+#status { color: #ffd5a5; margin: 4px 0 9px; font-size: 13px; }
+#status.empty { color: var(--muted); margin: auto; }
+footer { display: flex; gap: 10px; justify-content: space-between; padding: 10px 0; border-top: 1px solid var(--border); color: var(--muted); font-size: 12px; }
+footer kbd { margin: 0 2px; }
+#plugin { height: 48px; display: flex; align-items: center; gap: 10px; padding: 0 12px; background: #191a2d; border-bottom: 1px solid var(--border); }
+#plugin-input { margin-left: auto; width: min(50%, 300px); padding: 5px 9px; border: 1px solid #565477; border-radius: 6px; background: #26253c; }

@@ -1,0 +1,17 @@
+{
+  "name": "orbit-launcher",
+  "productName": "Orbit",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Linux desktop launcher with a local plugin host",
+  "main": "src/main.cjs",
+  "scripts": {
+    "start": "electron .",
+    "test": "node --test test/*.test.cjs",
+    "build": "electron-packager . Orbit --platform=linux --arch=x64 --out=dist --overwrite --asar --ignore='^/(dist|test)(/|$)'"
+  },
+  "devDependencies": {
+    "@electron/packager": "20.3.0",
+    "electron": "45.4.1"
+  }
+}
