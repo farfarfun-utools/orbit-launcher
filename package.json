@@ -1,7 +1,7 @@
 {
   "name": "orbit-launcher",
   "productName": "Orbit",
-  "version": "0.3.1",
+  "version": "0.4.0",
   "private": true,
   "description": "Cross-platform desktop launcher with a local plugin host",
   "author": "farfarfun <farfarfun@users.noreply.github.com>",
@@ -11,6 +11,7 @@
     "start": "electron .",
     "check": "node scripts/check.mjs",
     "test": "node --test test/*.test.cjs",
+    "build:native": "node scripts/build-native.mjs",
     "build": "electron-builder --config electron-builder.yml --publish never",
     "build:linux": "electron-builder --linux deb --x64 --config electron-builder.yml --publish never",
     "build:mac:arm64": "bash scripts/mac-package.sh arm64",

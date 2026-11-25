@@ -47,7 +47,7 @@
     }
     .nav-btn:hover { background: var(--border); }
     .nav-btn.active { background: var(--accent-soft); color: var(--accent); font-weight: 600; }
-    .version-foot { margin-top: auto; padding: 8px 10px; font-size: 12px; color: var(--muted); }
+    .version-foot { margin-top: auto; padding: 8px 10px; font-size: 12px; color: var(--muted); white-space: pre-line; line-height: 1.5; }
     main { flex: 1; min-width: 0; overflow-y: auto; padding: 18px 20px; }
     .header { display: flex; align-items: center; justify-content: space-between; gap: 10px; margin-bottom: 14px; }
     h2 { margin: 0; font-size: 18px; }
@@ -156,6 +156,13 @@
               <div class="setting-sub">在运行期间记录复制的文本供「剪贴板」插件检索</div>
             </div>
             <input id="pref-clip" type="checkbox">
+          </div>
+          <div class="setting-row">
+            <div>
+              <div class="setting-title">Rust 原生引擎 (napi-rs)</div>
+              <div class="setting-sub" id="native-hint">正在检测原生扩展模块…</div>
+            </div>
+            <span class="pill tool" id="native-badge">检查中</span>
           </div>
         </div>
       </section>
@@ -323,12 +330,23 @@
       document.getElementById('hotkey-hint').textContent = `当前生效：${state.shortcut || '未注册'}`
       document.getElementById('pref-blur').checked = state.prefs.hideOnBlur !== false
       document.getElementById('pref-clip').checked = state.prefs.clipboardAutoStart !== false
+      const ni = state.nativeInfo || {}
+      const badge = document.getElementById('native-badge')
+      const hint = document.getElementById('native-hint')
+      if (ni.available) {
+        badge.textContent = `Rust v${ni.version} · 已启用`
+        hint.textContent = `${ni.platform}/${ni.arch} · 拼音搜索 / 自动粘贴 / 键鼠模拟 / 图标提取`
+      } else {
+        badge.textContent = 'JS 兼容模式'
+        hint.textContent = '未检测到编译后的 Rust .node 模块，已自动降级为纯 JS 模式'
+      }
     }
 
     async function refresh() {
       state = await window.orbitManager.getState()
       syncTheme()
-      document.getElementById('meta').textContent = `Orbit v${state.appVersion}\n${state.appCount} 应用 · ${state.plugins.length} 插件`
+      const engineLabel = state.nativeInfo?.available ? `Rust Core v${state.nativeInfo.version}` : 'JS Mode'
+      document.getElementById('meta').textContent = `Orbit v${state.appVersion}\n${engineLabel}\n${state.appCount} 应用 · ${state.plugins.length} 插件`
       renderPlugins()
       renderSettings()
       renderTools()

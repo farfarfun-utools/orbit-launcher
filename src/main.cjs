@@ -17,6 +17,7 @@ const {
   pluginFile, readPlugin, webURL
 } = require('./catalog.cjs')
 const { installPluginPackage } = require('./installer.cjs')
+const native = require('./native.cjs')
 const { PluginDatabase } = require('./plugin-db.cjs')
 const { filterAndRankEntries } = require('./search.cjs')
 const { UsageStore } = require('./usage.cjs')
@@ -67,6 +68,7 @@ let userMoved = false
 let positioning = false
 let currentLauncherHeight = INIT_HEIGHT
 let nextChildWinId = 1
+let iconExtractGeneration = 0
 
 const history = []
 const iconRegistry = new Map()
@@ -103,6 +105,51 @@ function applyThemeEverywhere() {
       state.detachWin.webContents.send('detach:theme', dark)
     }
   }
+}
+
+function iconCachePathFor(appFilename) {
+  const hash = createHash('sha256').update(appFilename).digest('hex').slice(0, 20)
+  return path.join(app.getPath('userData'), 'icon-cache', `${hash}.png`)
+}
+
+function hydrateAndExtractAppIcons(items) {
+  if (!native.available || (process.platform !== 'darwin' && process.platform !== 'win32')) return
+  const missing = []
+  for (const item of items) {
+    if (item.iconPath || !item.filename) continue
+    const cached = iconCachePathFor(item.filename)
+    if (fs.existsSync(cached)) item.iconPath = cached
+    else missing.push({ item, cached })
+  }
+  if (!missing.length) return
+  const gen = ++iconExtractGeneration
+  let cursor = 0
+  let extractedAny = false
+  const processBatch = () => {
+    if (gen !== iconExtractGeneration || quitting) return
+    const end = Math.min(cursor + 4, missing.length)
+    for (; cursor < end; cursor += 1) {
+      const { item, cached } = missing[cursor]
+      if (native.extractAppIconPng(item.filename, cached)) {
+        item.iconPath = cached
+        extractedAny = true
+      }
+    }
+    if (cursor < missing.length) {
+      setTimeout(processBatch, 20).unref()
+    } else if (extractedAny && gen === iconExtractGeneration) {
+      rebuildCatalog()
+      notifyChange()
+    }
+  }
+  setTimeout(processBatch, 80).unref()
+}
+
+function scheduleNativePaste() {
+  if (!native.available) return
+  setTimeout(() => {
+    native.simulatePaste()
+  }, 90).unref()
 }
 
 function registerIcon(filePath) {
@@ -1120,18 +1167,48 @@ function handlePluginApiSync(owner, event, method, payload) {
     case 'hideMainWindowPasteText':
       if (typeof payload === 'string') writeClipboard(payload)
       if (win && !win.isDestroyed()) win.hide()
+      scheduleNativePaste()
       return true
     case 'hideMainWindowPasteImage': {
-      if (typeof payload === 'string' && payload.startsWith('data:image/')) {
-        const img = nativeImage.createFromDataURL(payload)
+      if (typeof payload === 'string') {
+        const img = payload.startsWith('data:image/')
+          ? nativeImage.createFromDataURL(payload)
+          : fs.existsSync(payload)
+            ? nativeImage.createFromPath(payload)
+            : nativeImage.createEmpty()
         if (!img.isEmpty()) clipboard.writeImage(img)
       }
       if (win && !win.isDestroyed()) win.hide()
+      scheduleNativePaste()
       return true
     }
-    case 'hideMainWindowPasteFile':
+    case 'hideMainWindowPasteFile': {
+      if (payload) {
+        const files = Array.isArray(payload) ? payload : [payload]
+        const valid = files.filter(f => typeof f === 'string' && fs.existsSync(f))
+        if (valid.length) {
+          if (process.platform === 'linux') {
+            clipboard.writeBuffer('text/uri-list', Buffer.from(valid.map(f => pathToFileURL(f).href).join('\r\n')))
+          } else {
+            clipboard.writeText(valid.join('\n'))
+          }
+        }
+      }
       if (win && !win.isDestroyed()) win.hide()
+      scheduleNativePaste()
       return true
+    }
+    case 'hideMainWindowTypeString':
+      if (typeof payload === 'string' && payload) writeClipboard(payload)
+      if (win && !win.isDestroyed()) win.hide()
+      scheduleNativePaste()
+      return true
+    case 'simulateKeyboardTap':
+      return native.simulateKeyboardTap(payload?.key, payload?.modifiers)
+    case 'simulateMouseMove':
+      return native.simulateMouseMove(payload?.x, payload?.y)
+    case 'simulateMouseClick':
+      return native.simulateMouseClick(payload?.x, payload?.y, payload?.button, payload?.clicks)
     case 'showOpenDialog': {
       dialogOpen = true
       try {
@@ -1373,6 +1450,8 @@ function wireIPC() {
       case 'dbPromisePostAttachment': return db.postAttachment(payload?.docId, payload?.attachment, payload?.type)
       case 'dbPromiseGetAttachment': return db.getAttachment(payload)
       case 'dbPromiseGetAttachmentType': return db.getAttachmentType(payload)
+      case 'readCurrentFolderPath': return native.readCurrentFolderPath()
+      case 'readCurrentBrowserUrl': return native.readCurrentBrowserUrl()
       default: return null
     }
   })
@@ -1578,6 +1657,7 @@ function wireIPC() {
     if (id === 'action:reload') {
       iconUrlByPath.clear()
       appEntries = desktopApps()
+      hydrateAndExtractAppIcons(appEntries)
       loadPlugins()
       rebuildCatalog()
       notifyChange()
@@ -1648,6 +1728,7 @@ function wireIPC() {
     return {
       appVersion: app.getVersion(),
       platform: process.platform,
+      nativeInfo: native.info(),
       prefs: usageStore.getPrefs(),
       shortcut: shortcutLabel,
       registeredHotkey,
@@ -1811,6 +1892,7 @@ async function start() {
 
   loadPlugins()
   appEntries = desktopApps()
+  hydrateAndExtractAppIcons(appEntries)
   rebuildCatalog()
 
   session.defaultSession.protocol.handle(ICON_SCHEME, async request => {
@@ -1883,6 +1965,7 @@ async function start() {
       click: () => {
         iconUrlByPath.clear()
         appEntries = desktopApps()
+        hydrateAndExtractAppIcons(appEntries)
         loadPlugins()
         rebuildCatalog()
         notifyChange()

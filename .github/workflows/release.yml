@@ -23,6 +23,10 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: native
       - uses: actions/setup-node@v4
         with:
           node-version: '22'
@@ -40,6 +44,10 @@ jobs:
           "
       - name: Install dependencies
         run: npm ci
+      - name: Run Rust unit tests
+        run: cargo test --manifest-path native/Cargo.toml
+      - name: Build Rust native addon
+        run: npm run build:native
       - name: Syntax check
         run: npm run check
       - name: Run tests
@@ -55,29 +63,56 @@ jobs:
         include:
           - label: linux-deb
             runner: ubuntu-latest
+            rust_target: ''
+            native_cmd: npm run build:native
+            expected_addon: native/orbit-native.linux-x64.node
             build_cmd: npm run build:linux
             asset_path: release/*.deb
           - label: macos-arm64-dmg
             runner: macos-latest
+            rust_target: ''
+            native_cmd: npm run build:native
+            expected_addon: native/orbit-native.darwin-arm64.node
             build_cmd: npm run build:mac:arm64
             asset_path: release/*-arm64.dmg
           - label: macos-x64-dmg
             runner: macos-latest
+            rust_target: x86_64-apple-darwin
+            native_cmd: node scripts/build-native.mjs --platform darwin --arch x64 --target x86_64-apple-darwin
+            expected_addon: native/orbit-native.darwin-x64.node
             build_cmd: npm run build:mac:x64
             asset_path: release/*-x64.dmg
           - label: windows-exe
             runner: windows-latest
+            rust_target: ''
+            native_cmd: npm run build:native
+            expected_addon: native/orbit-native.win32-x64.node
             build_cmd: npm run build:win
             asset_path: release/*.exe
     steps:
       - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: ${{ matrix.rust_target }}
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: native
+          key: ${{ matrix.label }}
       - uses: actions/setup-node@v4
         with:
           node-version: '22'
           cache: npm
       - name: Install dependencies
         run: npm ci
+      - name: Build Rust native addon
+        run: ${{ matrix.native_cmd }}
+      - name: Verify Rust native addon output
+        shell: bash
+        run: |
+          test -f "${{ matrix.expected_addon }}"
+          ls -lh "${{ matrix.expected_addon }}"
       - name: Run tests
+        if: matrix.rust_target == ''
         run: npm test
       - name: Build installer package
         env:

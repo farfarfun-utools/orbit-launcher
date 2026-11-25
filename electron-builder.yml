@@ -12,7 +12,11 @@ files:
   - assets/**/*
   - builtin/**/*
   - examples/**/*
+  - native/*.node
   - package.json
+
+asarUnpack:
+  - native/*.node
 
 linux:
   icon: build/icon.png

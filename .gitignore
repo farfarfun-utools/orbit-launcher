@@ -1,3 +1,5 @@
 node_modules/
 dist/
 release/
+native/target/
+native/*.node

@@ -1,9 +1,14 @@
 # Orbit
 
-Orbit 是一个基于 REA 静态分析重构、采用独立 clean-room 实现的跨平台桌面启动器与本地 uTools 插件宿主（支持 Linux、macOS 与 Windows）。
+Orbit 是一个基于 REA 静态分析重构、采用 **Electron + Rust (`napi-rs`) 混合架构**独立 clean-room 实现的跨平台桌面启动器与本地 uTools 插件宿主（支持 Linux、macOS 与 Windows）。
 
 ## 核心特性
 
+- **Rust 原生核心扩展（`native/` → `napi-rs`）**：
+  - **中文拼音 / 首字母 / 混合检索引擎**：在 Rust 层实现全拼、首字母缩写（如 `jtb` → `剪贴板历史`、`sysd` → `算有所得`、`jsongf` → `JSON工坊`）与密集模糊打分，并回传 UTF-16 字符级高亮区间。
+  - **跨平台输入模拟与自动粘贴**：在 macOS（CoreGraphics `CGEvent` FFI）、Windows（Win32 `SendInput` / `SetCursorPos` FFI）与 Linux（`wtype` / `xdotool`）上提供真实 `hideMainWindowPaste*` / `hideMainWindowTypeString` / `simulateKeyboardTap` / `simulateMouse*` 支持。
+  - **系统上下文与应用图标提取**：支持 `readCurrentFolderPath`（Finder / Explorer）、`readCurrentBrowserUrl`（macOS 主流浏览器）与后台缓存提取 macOS `.app` / Windows `.lnk` 真实应用图标。
+  - 保持 Electron 主进程 + 独立 Session 预加载，100% 保留对真实 uTools 插件与 Node `preload.js` 的兼容，并在未编译 `.node` 时自动平滑降级为纯 JS 模式。
 - **经典 800×56 悬浮搜索框交互**：默认收起为简洁的 56px 顶部搜索栏，输入、粘贴附件或打开插件时动态展开；支持系统自适应浅色（`#f4f4f4`）与深色（`#303133`）双主题。
 - **8 列图标网格与高频排序**：首页展示「已固定」「最近使用」「插件应用」图标网格；输入搜索词时按前缀 / 词边界 / 子串 / 模糊与 Frecency 频率打分，分为「最佳搜索结果」与「匹配推荐」。
 - **拖拽 / 粘贴附件匹配**：在搜索框直接粘贴（`Ctrl/Cmd+V`）或拖入文件、文件夹、图片、长文本，自动生成附件胶囊并触发 `files`、`img`、`regex`、`over` 插件指令。
@@ -27,10 +32,12 @@ Orbit 是一个基于 REA 静态分析重构、采用独立 clean-room 实现的
 
 ## 构建、打包与发布
 
-在具备 Node.js 22.12+ 与 npm 的环境中运行：
+在具备 Node.js 22.12+、npm 与 Rust (`cargo`) 的环境中运行：
 
 ```bash
 npm ci
+cargo test --manifest-path native/Cargo.toml
+npm run build:native     # 编译当前平台的 Rust napi-rs 扩展到 native/orbit-native.<platform>-<arch>.node
 npm run check
 npm test
 npm run build:linux      # 生成 Linux .deb 安装包到 release/

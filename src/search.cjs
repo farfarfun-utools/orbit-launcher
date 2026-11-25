@@ -1,6 +1,7 @@
 'use strict'
 
 const path = require('node:path')
+const native = require('./native.cjs')
 
 const MATH_CONSTANTS = Object.freeze({
   pi: Math.PI,
@@ -218,6 +219,10 @@ function isWordBoundary(text, index) {
 }
 
 function matchText(target, term) {
+  if (typeof target !== 'string' || typeof term !== 'string' || !target || !term) return null
+  if (native.available) {
+    return native.matchTextWithPinyin(target, term)
+  }
   const lower = target.toLocaleLowerCase()
   const idx = lower.indexOf(term)
   if (idx !== -1) {
