@@ -9,43 +9,65 @@
   <script src="renderer.js" defer></script>
 </head>
 <body>
-  <header id="search-bar" class="search-bar">
-    <!-- Launcher input mode -->
-    <div id="launcher-bar" class="bar-content">
-      <div id="attach-chip" class="attach-chip" hidden>
-        <img id="attach-thumb" class="attach-thumb" alt="" hidden>
-        <span id="attach-icon" class="attach-icon"></span>
-        <span id="attach-label" class="attach-label"></span>
-        <button id="attach-clear" type="button" class="chip-close" aria-label="清除附件">×</button>
+  <div class="main">
+    <header id="search-bar" class="searchBar">
+      <!-- Launcher input mode -->
+      <div id="launcher-bar" class="bar-inner">
+        <div id="attach-files" class="dropValueFiles" hidden>
+          <div class="filesname">
+            <span id="attach-file-glyph" class="file-glyph">📄</span>
+            <span id="attach-file-name"></span>
+          </div>
+          <span id="attach-file-count" class="filescount" hidden></span>
+        </div>
+        <div id="attach-img" class="dropValueImg" hidden>
+          <img id="attach-thumb" alt="">
+        </div>
+        <div id="attach-text" class="dropValueBigText" hidden>
+          <span id="attach-text-preview"></span>
+        </div>
+        <input id="query" class="mainInput" type="text" autocomplete="off" spellcheck="false" placeholder="Hi, Orbit" aria-label="搜索应用、插件或粘贴文件与图片">
       </div>
-      <input id="query" class="main-input" type="text" autocomplete="off" spellcheck="false" placeholder="Hi, Orbit" aria-label="搜索应用、插件或粘贴文件与图片">
-    </div>
 
-    <!-- Active plugin mode (same 56px bar) -->
-    <div id="plugin-bar" class="bar-content" hidden>
-      <div class="plugin-pill">
-        <img id="plugin-icon" class="pill-icon" alt="" hidden>
-        <span id="plugin-name" class="pill-name"></span>
-        <button id="plugin-exit" type="button" class="chip-close" aria-label="退出插件" title="退出插件 (Esc)">×</button>
+      <!-- Active plugin mode (exact 56px bar with split/single pill + sub-input + right plugin logo menu) -->
+      <div id="plugin-bar" class="bar-inner" hidden>
+        <div id="plugin-pill-single" class="enterFeature-1" hidden>
+          <img id="pill1-icon" alt="" hidden>
+          <span id="pill1-label"></span>
+          <button id="pill1-exit" type="button" class="enterFeatureExit" aria-label="退出插件" title="退出插件 (Esc)">×</button>
+        </div>
+        <div id="plugin-pill-dual" class="enterFeature-2" hidden>
+          <div class="enterFeature-plugin">
+            <img id="pill2-icon" alt="" hidden>
+            <span id="pill2-plugin"></span>
+          </div>
+          <div id="pill2-right" class="enterFeature-cmd">
+            <span id="pill2-cmd"></span>
+            <button id="pill2-exit" type="button" class="enterFeatureExit" aria-label="退出插件" title="退出插件 (Esc)">×</button>
+          </div>
+        </div>
+        <input id="plugin-input" class="mainInputEntered" type="text" autocomplete="off" spellcheck="false" aria-label="插件子输入框" hidden>
       </div>
-      <input id="plugin-input" class="sub-input" type="text" autocomplete="off" spellcheck="false" aria-label="插件子输入框" hidden>
-      <div class="plugin-tools">
-        <button id="plugin-detach" type="button" class="bar-btn" aria-label="分离为独立窗口" title="分离为独立窗口 (Ctrl+D)">⧉</button>
-        <button id="plugin-menu" type="button" class="bar-btn" aria-label="插件菜单" title="更多操作">⋯</button>
+
+      <!-- Right 56x56 logo / active plugin menu button -->
+      <div id="avatar-btn" class="avatar" role="button" tabindex="0" aria-label="管理中心与设置" title="管理中心与设置">
+        <img src="../assets/orbit.png" alt="Orbit">
       </div>
-    </div>
+      <div id="plugin-entered-btn" class="pluginEntered" role="button" tabindex="0" aria-label="插件菜单" title="点击打开插件菜单 / 双击顶栏分离窗口" hidden>
+        <span class="more-dots" aria-hidden="true">⋮</span>
+        <span class="plugin-logo">
+          <img id="entered-logo" src="../assets/orbit.png" alt="">
+        </span>
+      </div>
+    </header>
 
-    <button id="brand-btn" type="button" class="brand-btn" aria-label="管理中心与设置" title="管理中心与设置">
-      <img src="../assets/orbit.png" alt="Orbit">
-    </button>
-  </header>
+    <main id="panel" class="result-panel" hidden>
+      <div id="toast" class="orbit-toast" role="status" hidden></div>
+      <div id="groups"></div>
+      <div id="empty" class="empty" hidden>没有匹配的结果</div>
+    </main>
 
-  <main id="panel" class="panel" hidden>
-    <div id="toast" class="toast" role="status" hidden></div>
-    <div id="groups" class="groups" role="listbox" aria-label="搜索结果"></div>
-    <div id="empty" class="empty" hidden>没有匹配的结果</div>
-  </main>
-
-  <div id="drop-overlay" class="drop-overlay" hidden>松开以匹配处理该文件的插件</div>
+    <div id="drop-overlay" class="drop-overlay" hidden>松开以匹配插件或安装插件包</div>
+  </div>
 </body>
 </html>

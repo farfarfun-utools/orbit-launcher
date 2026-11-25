@@ -1,0 +1,62 @@
+appId: fun.farfar.orbit
+productName: Orbit
+asar: true
+publish: null
+
+directories:
+  buildResources: build
+  output: release
+
+files:
+  - src/**/*
+  - assets/**/*
+  - builtin/**/*
+  - examples/**/*
+  - package.json
+
+linux:
+  icon: build/icon.png
+  category: Utility
+  maintainer: farfarfun <farfarfun@users.noreply.github.com>
+  target:
+    - target: deb
+      arch:
+        - x64
+  artifactName: Orbit-v${version}-linux-${arch}.${ext}
+
+deb:
+  synopsis: Cross-platform desktop launcher with a local plugin host
+
+mac:
+  icon: build/icon.png
+  category: public.app-category.productivity
+  hardenedRuntime: true
+  gatekeeperAssess: false
+  entitlements: build/entitlements.mac.plist
+  entitlementsInherit: build/entitlements.mac.plist
+  notarize: false
+  target:
+    - target: dmg
+      arch:
+        - arm64
+        - x64
+  artifactName: Orbit-v${version}-macos-${arch}.${ext}
+
+dmg:
+  title: Orbit ${version}
+  writeUpdateInfo: false
+
+win:
+  icon: build/icon.ico
+  target:
+    - target: nsis
+      arch:
+        - x64
+  artifactName: Orbit-v${version}-win-${arch}-setup.${ext}
+
+nsis:
+  oneClick: false
+  allowToChangeInstallationDirectory: true
+  createDesktopShortcut: true
+  createStartMenuShortcut: true
+  shortcutName: Orbit

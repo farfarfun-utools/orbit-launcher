@@ -4,6 +4,11 @@ on:
   push:
     tags: ['v*']
   workflow_dispatch:
+    inputs:
+      require_mac_notarization:
+        description: 'Fail macOS release if Developer ID signing / Apple notarization secrets are absent'
+        type: boolean
+        default: false
 
 permissions:
   contents: read
@@ -76,7 +81,12 @@ jobs:
         run: npm test
       - name: Build installer package
         env:
-          CSC_IDENTITY_AUTO_DISCOVERY: 'false'
+          CSC_LINK: ${{ secrets.CSC_LINK }}
+          CSC_KEY_PASSWORD: ${{ secrets.CSC_KEY_PASSWORD }}
+          APPLE_ID: ${{ secrets.APPLE_ID }}
+          APPLE_APP_SPECIFIC_PASSWORD: ${{ secrets.APPLE_APP_SPECIFIC_PASSWORD }}
+          APPLE_TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
+          REQUIRE_MAC_NOTARIZATION: ${{ inputs.require_mac_notarization || vars.REQUIRE_MAC_NOTARIZATION || 'false' }}
         run: ${{ matrix.build_cmd }}
       - name: Upload installer artifact
         uses: actions/upload-artifact@v4

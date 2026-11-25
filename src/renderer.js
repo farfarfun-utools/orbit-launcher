@@ -5,17 +5,29 @@ const queryInput = $('query')
 const launcherBar = $('launcher-bar')
 const pluginBar = $('plugin-bar')
 const pluginInput = $('plugin-input')
+const avatarBtn = $('avatar-btn')
+const pluginEnteredBtn = $('plugin-entered-btn')
+const enteredLogo = $('entered-logo')
 const panel = $('panel')
 const groupsEl = $('groups')
 const emptyEl = $('empty')
 const toastEl = $('toast')
-const attachChip = $('attach-chip')
-const attachThumb = $('attach-thumb')
-const attachIcon = $('attach-icon')
-const attachLabel = $('attach-label')
 const dropOverlay = $('drop-overlay')
 
-const GRID_COLS = 8
+const GRID_COLS = 9
+const SVG_ICONS = {
+  search: 'data:image/svg+xml,' + encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 32 32"><rect width="32" height="32" rx="8" fill="#2563eb"/><circle cx="14.5" cy="14.5" r="5.5" fill="none" stroke="#fff" stroke-width="2.4"/><line x1="18.8" y1="18.8" x2="23.5" y2="23.5" stroke="#fff" stroke-width="2.4" stroke-linecap="round"/></svg>'),
+  settings: 'data:image/svg+xml,' + encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 32 32"><rect width="32" height="32" rx="8" fill="#525866"/><circle cx="16" cy="16" r="4" fill="none" stroke="#fff" stroke-width="2.2"/><path d="M16 7v2.5M16 22.5V25M7 16h2.5M22.5 16H25M9.6 9.6l1.8 1.8M20.6 20.6l1.8 1.8M22.4 9.6l-1.8 1.8M11.4 20.6l-1.8 1.8" stroke="#fff" stroke-width="2.2" stroke-linecap="round"/></svg>'),
+  clipboard: 'data:image/svg+xml,' + encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 32 32"><rect width="32" height="32" rx="8" fill="#0d9488"/><rect x="9" y="9" width="14" height="16" rx="2" fill="none" stroke="#fff" stroke-width="2"/><rect x="12.5" y="6.5" width="7" height="4" rx="1.2" fill="#fff"/></svg>'),
+  plus: 'data:image/svg+xml,' + encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 32 32"><rect width="32" height="32" rx="8" fill="#16a34a"/><path d="M16 9v14M9 16h14" stroke="#fff" stroke-width="2.6" stroke-linecap="round"/></svg>'),
+  folder: 'data:image/svg+xml,' + encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 32 32"><rect width="32" height="32" rx="8" fill="#d97706"/><path d="M7.5 11.5a1.5 1.5 0 0 1 1.5-1.5h5l2 2h7a1.5 1.5 0 0 1 1.5 1.5v8a1.5 1.5 0 0 1-1.5 1.5H9a1.5 1.5 0 0 1-1.5-1.5z" fill="#fff"/></svg>'),
+  refresh: 'data:image/svg+xml,' + encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 32 32"><rect width="32" height="32" rx="8" fill="#4f46e5"/><path d="M22.5 16a6.5 6.5 0 1 1-1.9-4.6M22.5 8.5v4h-4" fill="none" stroke="#fff" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/></svg>'),
+  network: 'data:image/svg+xml,' + encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 32 32"><rect width="32" height="32" rx="8" fill="#0284c7"/><circle cx="16" cy="16" r="7.5" fill="none" stroke="#fff" stroke-width="1.9"/><ellipse cx="16" cy="16" rx="3.5" ry="7.5" fill="none" stroke="#fff" stroke-width="1.7"/><line x1="8.5" y1="16" x2="23.5" y2="16" stroke="#fff" stroke-width="1.7"/></svg>'),
+  lock: 'data:image/svg+xml,' + encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 32 32"><rect width="32" height="32" rx="8" fill="#dc2626"/><rect x="10" y="14.5" width="12" height="9" rx="2" fill="#fff"/><path d="M12.5 14.5V12a3.5 3.5 0 0 1 7 0v2.5" fill="none" stroke="#fff" stroke-width="2.2"/></svg>'),
+  calc: 'data:image/svg+xml,' + encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 32 32"><rect width="32" height="32" rx="8" fill="#f18325"/><path d="M10 13.5h12M10 18.5h12" stroke="#fff" stroke-width="2.6" stroke-linecap="round"/></svg>'),
+  url: 'data:image/svg+xml,' + encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 32 32"><rect width="32" height="32" rx="8" fill="#0ea5e9"/><path d="M11 21L21 11M13.5 11H21v7.5" fill="none" stroke="#fff" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/></svg>'),
+  plugin: 'data:image/svg+xml,' + encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 32 32"><rect width="32" height="32" rx="8" fill="#7c3aed"/><polygon points="16,7.5 24,16 16,24.5 8,16" fill="none" stroke="#fff" stroke-width="2.2"/></svg>')
+}
 const GLYPHS = {
   app: '▦',
   calc: '=',
@@ -33,12 +45,13 @@ const GLYPHS = {
 
 let pluginOpen = false
 let attachment = null
-let navSections = [] // [{ kind: 'rows'|'grid', items: [...] }]
-let flatItems = []   // [{ item, el, sectionIdx, idxInSection }]
+let navSections = []
+let flatItems = []
 let selectedIndex = 0
 let busy = false
 let refreshSeq = 0
 let toastTimer = null
+let expandedGroups = new Set()
 
 function setTheme(dark) {
   document.documentElement.dataset.theme = dark ? 'dark' : 'light'
@@ -65,36 +78,39 @@ function showToast(message, isError = false, ms = 2400) {
 function syncHeight() {
   if (pluginOpen) return
   if (panel.hidden) {
-    window.orbit.setHeight(56)
+    window.orbit.setHeight(58)
     return
   }
-  const contentHeight = Math.min(600, Math.ceil(panel.scrollHeight) + 2)
-  window.orbit.setHeight(56 + contentHeight)
+  const toastH = toastEl.hidden ? 0 : toastEl.offsetHeight + 12
+  const emptyH = emptyEl.hidden ? 0 : emptyEl.offsetHeight
+  const contentHeight = Math.min(600, Math.ceil(groupsEl.offsetHeight + toastH + emptyH + 8))
+  window.orbit.setHeight(58 + contentHeight)
 }
 
 function renderAttachmentChip() {
-  if (!attachment) {
-    attachChip.hidden = true
-    attachThumb.hidden = true
-    attachThumb.removeAttribute('src')
-    return
-  }
-  attachChip.hidden = false
-  if (attachment.type === 'img') {
-    attachThumb.src = attachment.data
-    attachThumb.hidden = false
-    attachIcon.textContent = ''
-    attachLabel.textContent = '剪贴板图片'
-  } else if (attachment.type === 'files') {
-    attachThumb.hidden = true
-    attachIcon.textContent = attachment.data[0]?.isDirectory ? '📁' : '📄'
-    attachLabel.textContent = attachment.data.length === 1
-      ? attachment.data[0].name
-      : `${attachment.data[0].name} 等 ${attachment.data.length} 项`
+  $('attach-files').hidden = true
+  $('attach-img').hidden = true
+  $('attach-text').hidden = true
+
+  if (!attachment) return
+  if (attachment.type === 'files' && attachment.data?.length) {
+    $('attach-files').hidden = false
+    $('attach-file-glyph').textContent = attachment.data[0].isDirectory ? '📁' : '📄'
+    $('attach-file-name').textContent = attachment.data[0].name
+    const countEl = $('attach-file-count')
+    if (attachment.data.length > 1) {
+      countEl.textContent = String(attachment.data.length)
+      countEl.hidden = false
+    } else {
+      countEl.hidden = true
+    }
+  } else if (attachment.type === 'img') {
+    $('attach-thumb').src = attachment.data
+    $('attach-img').hidden = false
   } else if (attachment.type === 'text') {
-    attachThumb.hidden = true
-    attachIcon.textContent = '📝'
-    attachLabel.textContent = `文本 (${attachment.data.length} 字)`
+    const clean = attachment.data.replace(/\r?\n/g, ' ↵ ')
+    $('attach-text-preview').textContent = clean.length > 26 ? `${clean.slice(0, 14)} … ${clean.slice(-10)}` : clean
+    $('attach-text').hidden = false
   }
 }
 
@@ -112,9 +128,10 @@ function appendHighlighted(container, text, ranges) {
   let cursor = 0
   for (const [start, end] of ranges) {
     if (start > cursor) container.append(document.createTextNode(text.slice(cursor, start)))
-    const mark = document.createElement('mark')
-    mark.textContent = text.slice(start, end)
-    container.append(mark)
+    const span = document.createElement('span')
+    span.className = 'match'
+    span.textContent = text.slice(start, end)
+    container.append(span)
     cursor = end
   }
   if (cursor < text.length) container.append(document.createTextNode(text.slice(cursor)))
@@ -122,45 +139,62 @@ function appendHighlighted(container, text, ranges) {
 
 function selectByIndex(nextIdx, scroll = true) {
   if (!flatItems.length) return
-  flatItems[selectedIndex]?.el.classList.remove('selected')
+  flatItems[selectedIndex]?.el.classList.remove('actived-item')
   selectedIndex = (nextIdx + flatItems.length) % flatItems.length
   const target = flatItems[selectedIndex]
-  target.el.classList.add('selected')
+  target.el.classList.add('actived-item')
   if (scroll) target.el.scrollIntoView({ block: 'nearest' })
 }
 
-function buildGridCell(item, flatIdx) {
-  const cell = document.createElement('div')
-  cell.className = 'grid-cell'
-  cell.title = item.hint ? `${item.label}\n${item.hint}` : item.label
-
-  const iconBox = document.createElement('div')
-  iconBox.className = 'cell-icon'
-  if (item.iconUrl) {
-    iconBox.classList.add('has-img')
+function createIconNode(item) {
+  const src = item.iconUrl || SVG_ICONS[item.icon]
+  if (src) {
     const img = document.createElement('img')
-    img.src = item.iconUrl
+    img.src = src
     img.alt = ''
     img.decoding = 'async'
     img.addEventListener('error', () => {
-      img.remove()
-      iconBox.classList.remove('has-img')
-      iconBox.textContent = GLYPHS[item.icon] || '▦'
+      const box = document.createElement('span')
+      box.className = 'glyph-box'
+      box.textContent = GLYPHS[item.icon] || '▦'
+      img.replaceWith(box)
     })
-    iconBox.append(img)
-  } else {
-    iconBox.textContent = GLYPHS[item.icon] || '▦'
+    return img
+  }
+  const box = document.createElement('span')
+  box.className = 'glyph-box'
+  box.textContent = GLYPHS[item.icon] || '▦'
+  return box
+}
+
+function buildCell(item, flatIdx) {
+  const cell = document.createElement('div')
+  cell.className = 'cell-item'
+  cell.title = item.hint ? `${item.label}\n${item.hint}` : item.label
+
+  const iconWrap = document.createElement('div')
+  iconWrap.className = 'cell-icon-wrap'
+  iconWrap.append(createIconNode(item))
+
+  if (flatIdx < 9) {
+    const idx = document.createElement('div')
+    idx.className = 'idx-badge'
+    const num = document.createElement('span')
+    num.textContent = String(flatIdx + 1)
+    idx.append(num)
+    iconWrap.append(idx)
   }
 
-  const label = document.createElement('div')
-  label.className = 'cell-label'
+  const label = document.createElement('span')
+  label.className = 'cell-text'
   appendHighlighted(label, item.label, item.ranges)
 
-  cell.append(iconBox, label)
+  cell.append(iconWrap, label)
   if (item.pinned) {
-    const dot = document.createElement('span')
-    dot.className = 'pin-dot'
-    cell.append(dot)
+    const pin = document.createElement('span')
+    pin.className = 'pin-mark'
+    pin.textContent = '★'
+    cell.append(pin)
   }
 
   cell.addEventListener('pointerenter', () => selectByIndex(flatIdx, false))
@@ -174,29 +208,42 @@ function buildGridCell(item, flatIdx) {
 
 function buildRow(item, flatIdx) {
   const row = document.createElement('div')
-  row.className = 'result-row'
+  row.className = 'item-row'
 
-  const glyph = document.createElement('div')
-  glyph.className = 'row-glyph'
-  glyph.textContent = GLYPHS[item.icon] || '↗'
+  const iconWrap = document.createElement('div')
+  iconWrap.className = 'pluginIcon'
+  iconWrap.append(createIconNode(item))
 
-  const body = document.createElement('div')
-  body.className = 'row-body'
-  const title = document.createElement('div')
-  title.className = 'row-title'
-  title.textContent = item.label
-  const hint = document.createElement('div')
-  hint.className = 'row-hint'
-  hint.textContent = item.hint || ''
-  body.append(title, hint)
+  if (flatIdx < 9) {
+    const idx = document.createElement('div')
+    idx.className = 'idx-badge'
+    const num = document.createElement('span')
+    num.textContent = String(flatIdx + 1)
+    idx.append(num)
+    iconWrap.append(idx)
+  }
 
-  const badge = document.createElement('span')
-  badge.className = 'row-badge'
-  badge.textContent = item.type === 'calc' ? '回车复制' : '回车打开'
+  const cmd = document.createElement('div')
+  cmd.className = 'pluginCommand'
+  const label = document.createElement('div')
+  label.className = 'label'
+  appendHighlighted(label, item.label, item.ranges)
+  const explain = document.createElement('div')
+  explain.className = 'explain'
+  explain.textContent = item.hint || ''
+  cmd.append(label, explain)
 
-  row.append(glyph, body, badge)
+  const right = document.createElement('div')
+  right.className = 'pluginName'
+  right.textContent = item.pluginName || (item.type === 'calc' ? '计算' : item.type === 'url' ? '网址' : item.type === 'app' ? '应用' : '')
+
+  row.append(iconWrap, cmd, right)
   row.addEventListener('pointerenter', () => selectByIndex(flatIdx, false))
   row.addEventListener('click', () => executeItem(item))
+  row.addEventListener('contextmenu', event => {
+    event.preventDefault()
+    window.orbit.showItemMenu(item)
+  })
   return row
 }
 
@@ -207,24 +254,47 @@ function renderSections(sections, emptyMessage = '') {
 
   for (const sec of sections) {
     if (!sec.items || !sec.items.length) continue
+    const groupKey = sec.key || sec.title
+    const expanded = expandedGroups.has(groupKey)
+    const maxCollapsed = sec.kind === 'grid' ? (sec.maxRows || 2) * GRID_COLS : 8
+    const visibleItems = expanded ? sec.items : sec.items.slice(0, maxCollapsed)
+    const hasMore = sec.items.length > maxCollapsed
+
     const sectionIdx = navSections.length
-    navSections.push({ kind: sec.kind, count: sec.items.length, start: flatItems.length })
+    navSections.push({ kind: sec.kind, count: visibleItems.length, start: flatItems.length })
 
     const groupEl = document.createElement('section')
-    groupEl.className = 'group'
+    groupEl.className = 'result-panel-group'
+
     if (sec.title) {
-      const heading = document.createElement('div')
-      heading.className = 'group-title'
-      heading.textContent = sec.title
-      groupEl.append(heading)
+      const titleBar = document.createElement('div')
+      titleBar.className = 'result-group-title'
+      const label = document.createElement('div')
+      label.className = 'result-group-label'
+      label.textContent = sec.title
+      titleBar.append(label)
+
+      if (hasMore) {
+        const btn = document.createElement('button')
+        btn.type = 'button'
+        btn.className = 'result-group-btn'
+        btn.textContent = expanded ? '收起' : `展开全部 (${sec.items.length})`
+        btn.addEventListener('click', () => {
+          if (expanded) expandedGroups.delete(groupKey)
+          else expandedGroups.add(groupKey)
+          load()
+        })
+        titleBar.append(btn)
+      }
+      groupEl.append(titleBar)
     }
 
     const container = document.createElement('div')
-    container.className = sec.kind === 'rows' ? 'row-list' : 'icon-grid'
+    container.className = sec.kind === 'rows' ? 'result-list-group' : 'result-group-cells'
 
-    sec.items.forEach((item, idxInSection) => {
+    visibleItems.forEach((item, idxInSection) => {
       const flatIdx = flatItems.length
-      const el = sec.kind === 'rows' ? buildRow(item, flatIdx) : buildGridCell(item, flatIdx)
+      const el = sec.kind === 'rows' ? buildRow(item, flatIdx) : buildCell(item, flatIdx)
       flatItems.push({ item, el, sectionIdx, idxInSection })
       container.append(el)
     })
@@ -260,17 +330,17 @@ async function load() {
 
   if (res.mode === 'home') {
     const sections = []
-    if (res.pinned?.length) sections.push({ title: '已固定', kind: 'grid', items: res.pinned })
-    if (res.recent?.length) sections.push({ title: '最近使用', kind: 'grid', items: res.recent })
-    if (res.plugins?.length) sections.push({ title: '插件应用', kind: 'grid', items: res.plugins })
+    if (res.pinned?.length) sections.push({ key: 'pinned', title: '固定', kind: 'grid', maxRows: 2, items: res.pinned })
+    if (res.recent?.length) sections.push({ key: 'recent', title: '最近使用', kind: 'grid', maxRows: 2, items: res.recent })
+    if (res.plugins?.length) sections.push({ key: 'plugins', title: '插件应用', kind: 'grid', maxRows: 2, items: res.plugins })
     renderSections(sections, '')
     return
   }
 
   const sections = []
-  if (res.rows?.length) sections.push({ title: '', kind: 'rows', items: res.rows })
-  if (res.best?.length) sections.push({ title: '最佳搜索结果', kind: 'grid', items: res.best })
-  if (res.recommended?.length) sections.push({ title: '匹配推荐', kind: 'grid', items: res.recommended })
+  if (res.rows?.length) sections.push({ key: 'rows', title: '', kind: 'rows', items: res.rows })
+  if (res.best?.length) sections.push({ key: 'best', title: '最佳搜索结果', kind: 'grid', maxRows: 2, items: res.best })
+  if (res.recommended?.length) sections.push({ key: 'rec', title: '匹配推荐', kind: 'grid', maxRows: 2, items: res.recommended })
   renderSections(sections, sections.length ? '' : '没有匹配的结果')
 }
 
@@ -285,9 +355,12 @@ async function executeItem(item) {
         : queryInput.value.trim()
     const outcome = await window.orbit.execute(item.id, payload)
     if (outcome?.message) showToast(outcome.message, false, 2400)
-    if (item.type === 'action' || item.type === 'calc') await load()
+    if (item.type === 'action' || item.type === 'calc') {
+      if (item.id === 'action:install-dropped') setAttachment(null)
+      else await load()
+    }
   } catch (error) {
-    showToast(String(error.message || error).replace(/^.*?Error:\s*/, ''), true, 3500)
+    showToast(String(error.message || error).replace(/^.*?Error:\s*/, ''), true, 3800)
   } finally {
     busy = false
   }
@@ -323,7 +396,10 @@ function moveVertical(direction) {
   }
 }
 
-queryInput.addEventListener('input', () => load())
+queryInput.addEventListener('input', () => {
+  expandedGroups.clear()
+  load()
+})
 
 queryInput.addEventListener('keydown', event => {
   if (event.isComposing) return
@@ -352,7 +428,6 @@ queryInput.addEventListener('keydown', event => {
   }
 })
 
-// Paste files / images / long text directly into search bar (signature uTools UX)
 queryInput.addEventListener('paste', async event => {
   const pasted = await window.orbit.readPasteAttachment()
   if (!pasted) return
@@ -362,7 +437,7 @@ queryInput.addEventListener('paste', async event => {
   }
 })
 
-// Drag & Drop files onto Orbit
+// Drag & Drop files (or .upx/.zip/plugin.json) onto Orbit
 let dragDepth = 0
 document.addEventListener('dragenter', event => {
   if (pluginOpen) return
@@ -389,18 +464,13 @@ document.addEventListener('drop', async event => {
   if (resolved.length) setAttachment({ type: 'files', data: resolved })
 })
 
-$('attach-clear').addEventListener('click', () => {
-  setAttachment(null)
-  queryInput.focus()
-})
-
-$('brand-btn').addEventListener('click', () => window.orbit.openManager('plugins'))
-$('plugin-exit').addEventListener('click', () => window.orbit.closePlugin())
-$('plugin-detach').addEventListener('click', () => window.orbit.detachPlugin())
-$('plugin-menu').addEventListener('click', () => window.orbit.showPluginMenu())
+avatarBtn.addEventListener('click', () => window.orbit.openManager('plugins'))
+pluginEnteredBtn.addEventListener('click', () => window.orbit.showPluginMenu())
+$('pill1-exit').addEventListener('click', () => window.orbit.closePlugin())
+$('pill2-exit').addEventListener('click', () => window.orbit.closePlugin())
 
 $('search-bar').addEventListener('dblclick', event => {
-  if (pluginOpen && !event.target.closest('button, input')) {
+  if (pluginOpen && !event.target.closest('button, input, .pluginEntered')) {
     window.orbit.detachPlugin()
   }
 })
@@ -413,7 +483,18 @@ pluginInput.addEventListener('keydown', event => {
   }
 })
 
+// Alt+1..9 (Linux/Win) or Cmd+1..9 (macOS) quick index overlay & launch
 document.addEventListener('keydown', event => {
+  if (!pluginOpen && (event.altKey || event.metaKey) && !event.ctrlKey) {
+    document.body.classList.add('show-idx')
+    const digit = Number.parseInt(event.key, 10)
+    if (digit >= 1 && digit <= 9 && flatItems[digit - 1]) {
+      event.preventDefault()
+      document.body.classList.remove('show-idx')
+      executeItem(flatItems[digit - 1].item)
+      return
+    }
+  }
   if (pluginOpen && (event.ctrlKey || event.metaKey) && event.key.toLowerCase() === 'd') {
     event.preventDefault()
     window.orbit.detachPlugin()
@@ -434,6 +515,13 @@ document.addEventListener('keydown', event => {
   }
 })
 
+document.addEventListener('keyup', event => {
+  if (event.key === 'Alt' || event.key === 'Meta') {
+    document.body.classList.remove('show-idx')
+  }
+})
+window.addEventListener('blur', () => document.body.classList.remove('show-idx'))
+
 window.orbit.onShow(info => {
   if (info && typeof info.dark === 'boolean') setTheme(info.dark)
   if (!pluginOpen) {
@@ -449,18 +537,27 @@ window.orbit.onPlugin(info => {
   pluginOpen = Boolean(info)
   launcherBar.hidden = pluginOpen
   pluginBar.hidden = !pluginOpen
+  avatarBtn.hidden = pluginOpen
+  pluginEnteredBtn.hidden = !pluginOpen
   panel.hidden = pluginOpen
 
   if (pluginOpen) {
-    $('plugin-name').textContent = info.label || info.pluginName || ''
-    const iconEl = $('plugin-icon')
-    if (info.iconUrl) {
-      iconEl.src = info.iconUrl
-      iconEl.hidden = false
+    const showDual = Boolean(info.pluginName && info.label && info.pluginName !== info.label)
+    $('plugin-pill-single').hidden = showDual
+    $('plugin-pill-dual').hidden = !showDual
+
+    if (showDual) {
+      $('pill2-plugin').textContent = info.pluginName
+      $('pill2-cmd').textContent = info.label
+      const p2Icon = $('pill2-icon')
+      if (info.iconUrl) { p2Icon.src = info.iconUrl; p2Icon.hidden = false } else { p2Icon.hidden = true }
     } else {
-      iconEl.hidden = true
-      iconEl.removeAttribute('src')
+      $('pill1-label').textContent = info.label || info.pluginName || ''
+      const p1Icon = $('pill1-icon')
+      if (info.iconUrl) { p1Icon.src = info.iconUrl; p1Icon.hidden = false } else { p1Icon.hidden = true }
     }
+
+    enteredLogo.src = info.iconUrl || '../assets/orbit.png'
     pluginInput.hidden = typeof info.placeholder !== 'string'
     pluginInput.placeholder = info.placeholder || ''
     pluginInput.value = ''

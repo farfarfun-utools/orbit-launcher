@@ -39,14 +39,34 @@ npm run build:mac:x64    # 生成 macOS Intel (.dmg) 安装包到 release/
 npm run build:win        # 生成 Windows x64 NSIS .exe 安装包到 release/
 ```
 
-### GitHub Actions 自动发版
+### GitHub Actions 自动发版与 macOS 签名公证
 
 - **CI（`.github/workflows/ci.yml`）**：在 `ubuntu-latest`、`macos-latest`、`windows-latest` 上自动执行语法检查与单元测试。
-- **Release（`.github/workflows/release.yml`）**：推送与 `package.json` 版本一致的 `v*` 标签（如 `v0.1.0`）或手动触发 `workflow_dispatch`，自动生成各平台原生安装包并附带 `SHA256SUMS.txt`：
+- **Release（`.github/workflows/release.yml`）**：推送与 `package.json` 版本一致的 `v*` 标签（如 `v0.3.0`）或手动触发 `workflow_dispatch`，自动生成各平台原生安装包并附带 `SHA256SUMS.txt`：
   - Linux (amd64)：`Orbit-v<version>-linux-amd64.deb`
   - macOS (Apple Silicon)：`Orbit-v<version>-macos-arm64.dmg`
   - macOS (Intel)：`Orbit-v<version>-macos-x64.dmg`
   - Windows (x64)：`Orbit-v<version>-win-x64-setup.exe`（NSIS 安装向导）
+
+#### macOS 完整签名与 Apple 公证流程（`scripts/mac-package.sh` + `electron-builder.yml`）
+
+严格遵循以下顺序，并在每个关键环节执行阻断式校验（任一步失败立即中止发布）：
+
+1. 构建 `Orbit.app` 并使用 Hardened Runtime 与 `build/entitlements.mac.plist`（保留 Electron JIT 与库加载权限）逐层签名嵌套 Frameworks、Helpers 与主应用。
+2. 校验 `.app` 签名：`codesign --verify --deep --strict --verbose=2`、`codesign -dvv`。
+3. 配置 Apple 凭据时：提交 `Orbit.app` 公证（`xcrun notarytool submit --wait`）、装订票据（`xcrun stapler staple`）、验证票据（`xcrun stapler validate`）并通过 Gatekeeper 评估（`spctl --assess --type execute --verbose=4`）。
+4. 基于已完成签名与公证的 `Orbit.app` 生成最终 `.dmg`（不改动 `.app` 内任何文件）。
+5. 对 `.dmg` 执行签名、公证、装订并执行 `xcrun stapler validate`。
+
+在仓库 **Settings → Secrets and variables → Actions** 中配置以下 5 个 Secrets 即可自动启用正式 Developer ID 签名与 Apple 公证（同时可设置 Repository Variable `REQUIRE_MAC_NOTARIZATION=true` 禁止未公证包发布）：
+
+- `CSC_LINK`：Developer ID Application `.p12` 证书的 Base64 编码内容
+- `CSC_KEY_PASSWORD`：`.p12` 证书导出密码
+- `APPLE_ID`：Apple Developer 账号邮箱
+- `APPLE_APP_SPECIFIC_PASSWORD`：Apple 应用专用密码
+- `APPLE_TEAM_ID`：10 位 Apple Team ID
+
+> 若仓库尚未配置上述 Apple Developer Secrets，流水线会对整个 `Orbit.app` 执行完整 deep ad-hoc 签名并生成 `Contents/_CodeSignature`（确保 `codesign --verify --deep --strict` 通过，避免“code has no resources”损坏包错误），但通过浏览器下载仍需配置上述 Apple Developer 证书与公证凭据才能通过默认 Gatekeeper 检查。
 
 ## REA 静态分析依据
 
