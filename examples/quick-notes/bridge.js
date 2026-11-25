@@ -1,14 +1,69 @@
 const note = document.querySelector('#note')
 const status = document.querySelector('#status')
-note.value = localStorage.getItem('note') || ''
-note.addEventListener('input', () => localStorage.setItem('note', note.value))
-document.querySelector('#copy').addEventListener('click', () => {
-  status.textContent = utools.copyText(note.value) ? '已复制' : '无法复制'
+const meta = document.querySelector('#meta')
+
+const STORAGE_KEY = 'orbit-quick-notes:content'
+
+function loadSaved() {
+  const fromDb = utools.dbStorage?.getItem(STORAGE_KEY)
+  if (typeof fromDb === 'string') return fromDb
+  return localStorage.getItem('note') || ''
+}
+
+function saveNote(value) {
+  utools.dbStorage?.setItem(STORAGE_KEY, value)
+  localStorage.setItem('note', value)
+}
+
+function updateMeta() {
+  const text = note.value
+  const lines = text ? text.split(/\r?\n/).length : 0
+  meta.textContent = `${text.length} 字符 · ${lines} 行`
+}
+
+note.value = loadSaved()
+updateMeta()
+
+note.addEventListener('input', () => {
+  saveNote(note.value)
+  updateMeta()
 })
-utools.onPluginEnter(() => {
-  utools.setExpandHeight(352)
+
+document.querySelector('#copy').addEventListener('click', () => {
+  status.textContent = utools.copyText(note.value) ? '已复制到剪贴板' : '无法复制'
+})
+
+document.querySelector('#clear').addEventListener('click', () => {
+  if (!note.value) return
+  note.value = ''
+  saveNote('')
+  updateMeta()
+  status.textContent = '已清空便笺'
+  note.focus()
+})
+
+utools.onPluginEnter(({ code, type, payload }) => {
+  utools.setExpandHeight(380)
+  if (code === 'quick-append' && type === 'regex' && typeof payload === 'string') {
+    const content = payload.replace(/^(?:note|记)[:：]\s*/i, '').trim()
+    if (content) {
+      note.value = note.value ? `${note.value.replace(/\s+$/, '')}\n${content}` : content
+      saveNote(note.value)
+      updateMeta()
+      status.textContent = '已追加一条新摘录'
+    }
+  }
   utools.setSubInput(({ text }) => {
-    const matches = text ? note.value.split('\n').filter(line => line.includes(text)).length : 0
-    status.textContent = text ? `${matches} 行匹配` : ''
+    const trimmed = text.trim()
+    if (!trimmed) {
+      status.textContent = ''
+      return
+    }
+    const matches = note.value.split(/\r?\n/).filter(line => line.toLocaleLowerCase().includes(trimmed.toLocaleLowerCase())).length
+    status.textContent = `${matches} 行匹配`
   }, '在便笺中查找…', false)
+})
+
+utools.onPluginOut(() => {
+  saveNote(note.value)
 })

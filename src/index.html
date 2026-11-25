@@ -3,7 +3,7 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; object-src 'none'; base-uri 'none'">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; img-src 'self' orbit-icon: data:; object-src 'none'; base-uri 'none'">
   <title>Orbit</title>
   <link rel="stylesheet" href="style.css">
   <script src="renderer.js" defer></script>
@@ -11,30 +11,37 @@
 <body>
   <header class="titlebar">
     <div class="brand"><img src="../assets/orbit.png" alt=""><strong>Orbit</strong></div>
-    <div class="title-actions"><kbd id="shortcut" hidden></kbd><button id="hide" type="button" aria-label="隐藏窗口">×</button></div>
+    <div class="title-actions">
+      <kbd id="shortcut" hidden></kbd>
+      <button id="pin" type="button" aria-pressed="false" aria-label="置顶窗口" title="置顶窗口（禁用失焦自动隐藏）">⌖</button>
+      <button id="hide" type="button" aria-label="隐藏窗口" title="隐藏窗口">×</button>
+    </div>
   </header>
   <main id="launcher">
     <div class="search">
       <span class="search-icon" aria-hidden="true"></span>
-      <input id="query" type="search" autocomplete="off" spellcheck="false" placeholder="搜索应用、插件，或输入网址" aria-label="搜索应用、插件，或输入网址" role="combobox" aria-autocomplete="list" aria-controls="results" aria-expanded="true">
+      <input id="query" type="search" autocomplete="off" spellcheck="false" placeholder="搜索应用、插件、算式（如 128*3.5），或输入网址" aria-label="搜索应用、插件、算式，或输入网址" role="combobox" aria-autocomplete="list" aria-controls="results" aria-expanded="true">
+      <button id="clear-query" type="button" aria-label="清空搜索" hidden>×</button>
     </div>
     <nav aria-label="结果分类">
-      <button type="button" data-filter="all" aria-pressed="true">全部</button>
-      <button type="button" data-filter="app" aria-pressed="false">应用</button>
-      <button type="button" data-filter="plugin" aria-pressed="false">插件</button>
-      <button type="button" data-filter="copy" aria-pressed="false">剪贴板</button>
+      <button type="button" data-filter="all" aria-pressed="true">全部 <span class="tab-count" data-count="all"></span></button>
+      <button type="button" data-filter="app" aria-pressed="false">应用 <span class="tab-count" data-count="app"></span></button>
+      <button type="button" data-filter="plugin" aria-pressed="false">插件 <span class="tab-count" data-count="plugin"></span></button>
+      <button type="button" data-filter="copy" aria-pressed="false">剪贴板 <span class="tab-count" data-count="copy"></span></button>
     </nav>
     <div id="results" role="listbox" aria-label="结果"></div>
     <p id="status" role="status" hidden></p>
     <footer>
-      <span><kbd>↑</kbd> <kbd>↓</kbd> 选择 <kbd>↵</kbd> 打开</span>
-      <span><kbd>Esc</kbd> 隐藏</span>
+      <span><kbd>↑</kbd><kbd>↓</kbd> 选择 <kbd>↵</kbd> 打开 <kbd>Tab</kbd> 切分类</span>
+      <span><kbd>Esc</kbd> 清空 / 隐藏</span>
     </footer>
   </main>
   <section id="plugin" aria-label="插件工具栏" hidden>
-    <button id="back" type="button" aria-label="返回启动器">←</button>
+    <button id="back" type="button" aria-label="返回启动器" title="返回启动器 (Esc)">←</button>
+    <img id="plugin-icon" class="plugin-icon" alt="" hidden>
     <strong id="plugin-name"></strong>
     <input id="plugin-input" type="search" autocomplete="off" aria-label="插件搜索" hidden>
+    <button id="plugin-devtools" type="button" class="tool-btn" aria-label="插件开发者工具" title="切换插件开发者工具">⌘</button>
   </section>
 </body>
 </html>

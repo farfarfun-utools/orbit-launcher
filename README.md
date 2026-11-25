@@ -1,25 +1,70 @@
 # Orbit
 
-Orbit 是一个 Linux x64 桌面启动器，使用独立实现和原创界面。它支持快捷键唤起、应用与插件搜索、打开网址、临时文本剪贴板历史和本地插件。
+Orbit 是一个跨平台桌面启动器（支持 Linux、macOS 与 Windows），使用独立实现和原创界面。它支持快捷键唤起、模糊与高频优先的应用/插件搜索、即时计算器、网址打开、可置顶剪贴板历史和沙箱化本地插件宿主。
 
-## 构建与运行
+## 主要特性
 
-在具备 Node.js 22.12+、npm、图形会话和 `gio` 的 Linux 桌面上运行。
+- **智能搜索与排序**：支持前缀、词边界、子串和模糊匹配，自动记录使用频率与最近使用（Frecency），并高亮匹配字符。
+- **即时计算器**：在搜索框直接输入算式（如 `128 * 3.5 + 42`、`2^10`、`sqrt(144)`、`round(pi, 4)`），采用纯 JS 递归下降解析器（无 `eval`），回车复制结果。
+- **跨平台应用发现与启动**：
+  - Linux：解析 `.desktop` 规范（本地化 `Name`/`Comment`/`GenericName`/`Keywords`、`OnlyShowIn`/`NotShowIn` 与主题图标），优先 `gio launch`，缺失 `gio` 时回退安全 `Exec` 启动。
+  - macOS：扫描 `/Applications`、`/System/Applications` 与 `~/Applications` 中的 `.app` 应用，通过 `open -a` 启动。
+  - Windows：扫描开始菜单程序目录中的 `.lnk` / `.url` 快捷方式并通过系统壳层启动。
+- **网址识别**：支持完整 `http(s)://` 网址与常见裸域名（如 `github.com/farfarfun-utools`、`localhost:3000`），拒绝不安全协议与含凭据的链接。
+- **剪贴板历史**：Linux 支持 Wayland（`wl-paste`）、X11（`xclip`）并自动回退至 Electron 原生剪贴板；macOS / Windows 直接使用 Electron 原生剪贴板。支持单条置顶、单条删除、清空未置顶条目与相对时间/字符数预览。
+- **窗口与交互**：自动在光标所在显示器居中弹出，支持窗口置顶（禁用失焦自动隐藏）、插件工具栏开发者工具开关与全键盘操作。
+
+## 快捷键
+
+| 快捷键 | 说明 |
+| :--- | :--- |
+| `Alt+Space`（备选 `Ctrl+Shift+Space`） | 全局唤起 / 隐藏 Orbit |
+| `↑` / `↓` / `PageUp` / `PageDown` | 上下选择结果 |
+| `Enter` | 打开选中项 / 复制计算或剪贴板结果 |
+| `Tab` / `Shift+Tab` / `Alt+1..4` | 切换分类（全部 / 应用 / 插件 / 剪贴板） |
+| `Shift+Delete` | 删除选中剪贴板条目或移除已导入的本地插件 |
+| `Esc` | 插件内返回启动器；有搜索词时先清空，搜索词为空时隐藏窗口 |
+
+## 构建、打包与发布
+
+在具备 Node.js 22.12+ 与 npm 的环境中运行：
 
 ```bash
 npm ci
+npm run check
 npm test
-npm run build
-./dist/Orbit-linux-x64/Orbit
+npm run build      # 打包当前平台到 dist/
+npm run package    # 打包并归档当前平台发布包到 release/
 ```
 
-`Alt+Space` 唤起启动器。如果该组合键无法注册，程序会试用 `Ctrl+Shift+Space`。搜索框支持方向键、回车和 Esc。剪贴板历史由用户开启，退出 Orbit 或停止记录时清空。X11 需要 `xclip`，Wayland 需要 `wl-paste`（wl-clipboard）。首次运行可用内置「便笺」试用插件功能。
+### GitHub Actions 自动发版
+
+- **CI（`.github/workflows/ci.yml`）**：在 `ubuntu-latest`、`macos-latest`、`windows-latest` 上自动执行语法检查与单元测试。
+- **Release（`.github/workflows/release.yml`）**：推送与 `package.json` 版本一致的 `v*` 标签（如 `v0.1.0`）或手动触发 `workflow_dispatch`，自动为三大平台各生成一个发布归档并附带 `SHA256SUMS.txt`：
+  - Linux：`Orbit-v<version>-linux-x64.tar.gz`
+  - macOS：`Orbit-v<version>-macos-universal.zip`（同时兼容 Apple Silicon 与 Intel）
+  - Windows：`Orbit-v<version>-win32-x64.zip`
+
+首次运行可用内置「便笺」体验插件功能，也可在搜索框直接输入 `记: 内容` 或 `note: text` 触发正则指令快速摘录。
 
 ## 本地插件
 
-通过「导入本地插件」选择 `plugin.json`。Orbit 识别 `main`、可选的 `preload` 和 `features` 中的文本指令。插件页面使用隔离的浏览器环境，`preload` 作为页面脚本运行。
+通过「导入本地插件」选择 `plugin.json`，已导入的插件可在列表中直接移除。Orbit 识别：
 
-已实现的 `window.utools` 方法包括 `onPluginEnter`、`setExpandHeight`、`setExpendHeight`、`setSubInput`、`removeSubInput`、`outPlugin`、`copyText` 和 `shellOpenExternal`。兼容范围限于上述 API 和本地文本指令。插件市场、云同步、系统级集成及依赖 Node preload 的插件超出当前版本的覆盖范围。
+- `pluginName`、`version`、`description`、`logo`、`main`、可选的 `preload`、`pluginSetting.height`
+- `features` 中的文本指令（字符串 `cmds`）以及 `regex` / `over` 动态文本匹配指令
+
+插件页面运行在隔离的 `WebContentsView` 沙箱中（`contextIsolation: true`、`sandbox: true`、自定义 `orbit-plugin://` 协议与路径越界校验），`preload` 作为页面脚本运行。
+
+已实现的 `window.utools` 方法：
+
+- **生命周期**：`onPluginReady`、`onPluginEnter`、`onPluginOut`
+- **窗口与子输入框**：`setExpandHeight`、`setExpendHeight`、`setSubInput`、`setSubInputValue`、`subInputFocus`、`subInputBlur`、`subInputSelect`、`removeSubInput`、`outPlugin`、`hideMainWindow`、`showMainWindow`
+- **系统与剪贴板**：`copyText`、`copyImage`、`shellOpenExternal`、`showNotification`、`isDarkColors`、`isLinux`、`isMacOs`、`isWindows`
+- **动态指令**：`getFeatures`、`setFeature`、`removeFeature`
+- **隔离本地存储**：`dbStorage`（`getItem` / `setItem` / `removeItem`）与 `db`（`get` / `put` / `remove` / `allDocs`，支持 `_rev` 冲突检测）
+
+兼容范围限于上述 API 和本地文本/正则/泛文本指令。插件市场、云同步、系统级集成及依赖 Node `require` preload 的插件超出当前版本的覆盖范围。
 
 ## REA 调查依据
 

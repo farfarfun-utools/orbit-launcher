@@ -1,7 +1,30 @@
 {
+  "pluginName": "便笺",
+  "version": "0.2.0",
+  "description": "Orbit 内置本地便笺，支持即时持久化、搜索与快速摘录",
   "main": "index.html",
   "preload": "bridge.js",
+  "pluginSetting": {
+    "height": 380
+  },
   "features": [
-    { "code": "notes", "explain": "便笺", "cmds": ["便笺", "notes"] }
+    {
+      "code": "notes",
+      "explain": "便笺",
+      "cmds": ["便笺", "notes"]
+    },
+    {
+      "code": "quick-append",
+      "explain": "快速记入便笺",
+      "cmds": [
+        {
+          "type": "regex",
+          "label": "记入便笺",
+          "match": "/^(?:note|记)[:：]\\s*.+/i",
+          "minLength": 4,
+          "maxLength": 2000
+        }
+      ]
+    }
   ]
 }
