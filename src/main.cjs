@@ -3,7 +3,7 @@
 const {
   app, BrowserWindow, WebContentsView, clipboard, desktopCapturer, dialog,
   globalShortcut, ipcMain, Menu, nativeImage, nativeTheme, net, Notification,
-  protocol, safeStorage, screen, session, shell, Tray
+  protocol, safeStorage, screen, session, shell, Tray, webContents
 } = require('electron')
 const { execFile, spawn } = require('node:child_process')
 const { createHash } = require('node:crypto')
@@ -12,6 +12,7 @@ const os = require('node:os')
 const path = require('node:path')
 const { pathToFileURL } = require('node:url')
 const { promisify } = require('node:util')
+const { callOpenAiCompatible } = require('./ai-client.cjs')
 const {
   bareDomainURL, desktopApps, discoverPluginManifests, parseExecCommand,
   pluginFile, readPlugin, webURL
@@ -94,7 +95,10 @@ const webContentsOwners = new Map()
 const backgroundPlugins = new Map()
 const detachedWindows = new Map()
 const childWindows = new Map()
+const ubrowserWindows = new Map()
+const activeAiControllers = new Map()
 const registeredCustomShortcuts = new Map()
+let nextUBrowserId = 1
 
 function isDarkMode() {
   const pref = usageStore?.getPrefs().theme || 'system'
@@ -1507,6 +1511,216 @@ async function executeScheduledTask(task) {
   }
 }
 
+// ===== uTools ubrowser Engine, Screen Color Pick & FFmpeg Discovery =====
+function getUBrowserSession() {
+  return session.fromPartition('persist:orbit-ubrowser')
+}
+
+function getIdleUBrowsersList() {
+  const list = []
+  for (const [id, entry] of ubrowserWindows.entries()) {
+    if (!entry.win || entry.win.isDestroyed()) {
+      ubrowserWindows.delete(id)
+      continue
+    }
+    if (!entry.busy) {
+      list.push({ id, url: entry.win.webContents.getURL(), title: entry.win.getTitle() })
+    }
+  }
+  return list
+}
+
+async function runUBrowserQueue({ options = {}, queue = [] }) {
+  const opts = options && typeof options === 'object' ? options : {}
+  let entry = null
+  if (typeof opts.id === 'number' && ubrowserWindows.has(opts.id)) {
+    const candidate = ubrowserWindows.get(opts.id)
+    if (candidate?.win && !candidate.win.isDestroyed()) entry = candidate
+  }
+  if (!entry) {
+    for (const candidate of ubrowserWindows.values()) {
+      if (!candidate.busy && candidate.win && !candidate.win.isDestroyed()) {
+        entry = candidate
+        break
+      }
+    }
+  }
+  if (!entry) {
+    const id = nextUBrowserId++
+    const bw = new BrowserWindow({
+      width: Number.isFinite(opts.width) ? opts.width : 1024,
+      height: Number.isFinite(opts.height) ? opts.height : 720,
+      show: Boolean(opts.show),
+      alwaysOnTop: Boolean(opts.alwaysOnTop),
+      autoHideMenuBar: true,
+      webPreferences: {
+        session: getUBrowserSession(),
+        nodeIntegration: false,
+        contextIsolation: true,
+        sandbox: true
+      }
+    })
+    entry = { id, win: bw, busy: true }
+    ubrowserWindows.set(id, entry)
+    bw.on('closed', () => ubrowserWindows.delete(id))
+  }
+
+  entry.busy = true
+  const bw = entry.win
+  const wc = bw.webContents
+  const results = []
+  let skipDepth = 0
+
+  try {
+    for (const step of queue) {
+      if (!step || typeof step.method !== 'string') continue
+      if (bw.isDestroyed()) throw new Error('ubrowser window closed')
+      const { method, args = [] } = step
+
+      if (method === 'end') {
+        if (skipDepth > 0) skipDepth -= 1
+        continue
+      }
+      if (skipDepth > 0) {
+        if (method === 'when') skipDepth += 1
+        continue
+      }
+
+      if (method === 'goto') {
+        const url = webURL(args[0]) || bareDomainURL(args[0])
+        if (!url) throw new Error(`Invalid ubrowser URL: ${args[0]}`)
+        await wc.loadURL(url, args[1] && typeof args[1] === 'object' ? { extraHeaders: Object.entries(args[1]).map(([k, v]) => `${k}: ${v}`).join('\n') } : undefined)
+      } else if (method === 'show') {
+        bw.show()
+      } else if (method === 'hide') {
+        bw.hide()
+      } else if (method === 'useragent') {
+        if (typeof args[0] === 'string') wc.setUserAgent(args[0])
+      } else if (method === 'viewport') {
+        const w = Number(args[0])
+        const h = Number(args[1])
+        if (Number.isFinite(w) && Number.isFinite(h)) bw.setContentSize(Math.round(w), Math.round(h))
+      } else if (method === 'css') {
+        if (typeof args[0] === 'string') await wc.insertCSS(args[0])
+      } else if (method === 'javascript') {
+        const res = await wc.executeJavaScript(String(args[0] || ''), true)
+        if (res && typeof res === 'object' && res.__ubErr) throw new Error(res.message)
+        if (res && typeof res === 'object' && Object.hasOwn(res, 'data')) results.push(res.data)
+        else if (res !== undefined) results.push(res)
+      } else if (method === 'when') {
+        const res = await wc.executeJavaScript(String(args[0] || ''), true)
+        const cond = Boolean(res && typeof res === 'object' && Object.hasOwn(res, 'data') ? res.data : res)
+        if (!cond) skipDepth = 1
+      } else if (method === 'wait') {
+        if (typeof args[0] === 'number') {
+          await new Promise(r => setTimeout(r, Math.min(60_000, Math.max(0, args[0]))))
+        } else {
+          const code = String(args[0] || '')
+          const timeout = Math.min(120_000, Number(args[1]) || 30_000)
+          const interval = Math.max(50, Number(args[2]) || 300)
+          const deadline = Date.now() + timeout
+          let matched = false
+          while (Date.now() < deadline && !bw.isDestroyed()) {
+            const res = await wc.executeJavaScript(code, true)
+            const val = res && typeof res === 'object' && Object.hasOwn(res, 'data') ? res.data : res
+            if (val) { matched = true; break }
+            await new Promise(r => setTimeout(r, interval))
+          }
+          if (!matched) throw new Error('ubrowser wait timeout')
+        }
+      } else if (method === 'value') {
+        const [sel, val] = args
+        await wc.executeJavaScript(`(() => { const el = document.querySelector(${JSON.stringify(sel)}); if (el) { el.value = ${JSON.stringify(val ?? '')}; el.dispatchEvent(new Event('input', { bubbles: true })); el.dispatchEvent(new Event('change', { bubbles: true })); } })()`, true)
+      } else if (method === 'check') {
+        const [sel, checked] = args
+        await wc.executeJavaScript(`(() => { const el = document.querySelector(${JSON.stringify(sel)}); if (el) { el.checked = ${Boolean(checked)}; el.dispatchEvent(new Event('change', { bubbles: true })); } })()`, true)
+      } else if (method === 'focus') {
+        await wc.executeJavaScript(`(() => { document.querySelector(${JSON.stringify(args[0])})?.focus() })()`, true)
+      } else if (method === 'scroll') {
+        const [x, y] = args
+        if (typeof x === 'string') {
+          await wc.executeJavaScript(`(() => { document.querySelector(${JSON.stringify(x)})?.scrollIntoView() })()`, true)
+        } else {
+          await wc.executeJavaScript(`window.scrollTo(${Number(x) || 0}, ${Number(y) || 0})`, true)
+        }
+      } else if (method === 'screenshot') {
+        const img = await wc.capturePage()
+        if (typeof args[0] === 'string' && args[0]) {
+          fs.writeFileSync(args[0], img.toPNG())
+          results.push(args[0])
+        } else {
+          results.push(img.toDataURL())
+        }
+      } else if (method === 'pdf') {
+        const buf = await wc.printToPDF(args[0] && typeof args[0] === 'object' ? args[0] : {})
+        if (typeof args[1] === 'string' && args[1]) {
+          fs.writeFileSync(args[1], buf)
+          results.push(args[1])
+        } else {
+          results.push(buf)
+        }
+      } else if (method === 'cookies') {
+        const filter = typeof args[0] === 'string' ? { name: args[0] } : (args[0] || {})
+        results.push(await getUBrowserSession().cookies.get(filter))
+      } else if (method === 'setCookies') {
+        const url = wc.getURL() || 'https://localhost'
+        const items = Array.isArray(args[0]) ? args[0] : [{ name: args[0], value: args[1] }]
+        for (const c of items) {
+          if (c?.name) await getUBrowserSession().cookies.set({ url, ...c })
+        }
+      } else if (method === 'removeCookies') {
+        const url = wc.getURL() || 'https://localhost'
+        if (typeof args[0] === 'string') await getUBrowserSession().cookies.remove(url, args[0])
+      } else if (method === 'clearCookies') {
+        await getUBrowserSession().clearStorageData({ storages: ['cookies'] })
+      } else if (method === 'devTools') {
+        wc.openDevTools({ mode: args[0] || 'detach' })
+      } else if (method === 'paste') {
+        if (typeof args[0] === 'string') clipboard.writeText(args[0])
+        wc.paste()
+      }
+    }
+    return { data: results }
+  } catch (err) {
+    return { error: true, message: err?.message || String(err), data: results }
+  } finally {
+    entry.busy = false
+    if (opts.show === false && !bw.isDestroyed() && ubrowserWindows.size > 3) {
+      bw.close()
+    }
+  }
+}
+
+async function pickScreenColorHex() {
+  const pt = screen.getCursorScreenPoint()
+  const display = screen.getDisplayNearestPoint(pt)
+  const sources = await desktopCapturer.getSources({
+    types: ['screen'],
+    thumbnailSize: { width: display.bounds.width, height: display.bounds.height }
+  })
+  const src = sources.find(s => String(s.display_id) === String(display.id)) || sources[0]
+  if (!src?.thumbnail || src.thumbnail.isEmpty()) return ''
+  const size = src.thumbnail.getSize()
+  const relX = Math.max(0, Math.min(size.width - 1, Math.round((pt.x - display.bounds.x) * (size.width / Math.max(1, display.bounds.width)))))
+  const relY = Math.max(0, Math.min(size.height - 1, Math.round((pt.y - display.bounds.y) * (size.height / Math.max(1, display.bounds.height)))))
+  const bmp = src.thumbnail.crop({ x: relX, y: relY, width: 1, height: 1 }).toBitmap()
+  if (!bmp || bmp.length < 3) return ''
+  const b = bmp[0]
+  const g = bmp[1]
+  const r = bmp[2]
+  return `#${[r, g, b].map(v => v.toString(16).padStart(2, '0')).join('').toUpperCase()}`
+}
+
+function findFFmpegBinary() {
+  const candidates = process.platform === 'win32'
+    ? ['ffmpeg.exe']
+    : ['/opt/homebrew/bin/ffmpeg', '/usr/local/bin/ffmpeg', '/usr/bin/ffmpeg', 'ffmpeg']
+  for (const bin of candidates) {
+    if (bin.includes(path.sep) && fs.existsSync(bin)) return bin
+  }
+  return process.platform === 'win32' ? 'ffmpeg.exe' : 'ffmpeg'
+}
+
 function detachActivePlugin() {
   if (!active || !win || win.isDestroyed()) return false
   const state = active
@@ -1817,6 +2031,29 @@ function handlePluginApiSync(owner, event, method, payload) {
       return !owner.plugin.isBuiltin
     case 'getUser':
       return { avatar: '', nickname: os.userInfo().username || 'Orbit User', type: 'local' }
+    case 'isPurchasedUser':
+      return true
+    case 'openPayment':
+    case 'openAccountPurchase':
+      if (Notification.isSupported()) {
+        new Notification({ title: 'Orbit', body: 'Orbit 为本地开源宿主，不包含云端付费与结算流程' }).show()
+      }
+      return false
+    case 'getIdleUBrowsers':
+      return getIdleUBrowsersList()
+    case 'setUBrowserProxy':
+      if (payload && typeof payload === 'object') {
+        getUBrowserSession().setProxy(payload).catch(console.warn)
+        return true
+      }
+      return false
+    case 'clearUBrowserCache':
+      getUBrowserSession().clearCache().catch(console.warn)
+      getUBrowserSession().clearStorageData().catch(console.warn)
+      return true
+    case 'redirectAiModelsSetting':
+      setImmediate(() => openManager('mcp'))
+      return true
     case 'getLocalId':
     case 'getNativeId':
       return getNativeId()
@@ -2136,6 +2373,24 @@ function wireIPC() {
       }
       return
     }
+    if (method === 'fitIpcRendererSendTo') {
+      if (Array.isArray(payload) && payload.length >= 2) {
+        const [targetWcId, channel, ...args] = payload
+        const targetWc = webContents.fromId(Number(targetWcId))
+        if (targetWc && !targetWc.isDestroyed() && typeof channel === 'string') {
+          targetWc.send(channel, { __senderId__: event.sender.id, args })
+        }
+      }
+      return
+    }
+    if (method === 'aiAbort') {
+      const ctrl = activeAiControllers.get(payload)
+      if (ctrl) {
+        ctrl.abort()
+        activeAiControllers.delete(payload)
+      }
+      return
+    }
     if (method === 'hideMainWindow' && payload === false) {
       if (win && !win.isDestroyed()) win.hide()
       return
@@ -2196,6 +2451,47 @@ function wireIPC() {
       }
       case 'mcpSendProgress':
         return true
+      case 'fetchUserServerTemporaryToken':
+        return { token: '', expired_at: 0 }
+      case 'fetchUserPayments':
+        return []
+      case 'screenColorPick':
+        return await pickScreenColorHex()
+      case 'allAiModels':
+        return (usageStore ? usageStore.getAiModels() : []).map(m => ({
+          id: m.id,
+          label: m.label,
+          description: m.description,
+          icon: '',
+          cost: 0
+        }))
+      case 'ai': {
+        const models = usageStore ? usageStore.getAiModels() : []
+        const requested = payload?.params?.model
+        const modelConfig = models.find(m => m.id === requested || m.model === requested || m.label === requested) || models[0]
+        const ctrl = new AbortController()
+        if (payload?.key) activeAiControllers.set(payload.key, ctrl)
+        try {
+          const result = await callOpenAiCompatible({
+            modelConfig,
+            params: payload?.params || {},
+            signal: ctrl.signal,
+            onChunk: payload?.params?.stream
+              ? chunk => { if (!event.sender.isDestroyed()) event.sender.send(payload.key, chunk) }
+              : null
+          })
+          if (payload?.params?.stream && !event.sender.isDestroyed()) {
+            event.sender.send(payload.key, null)
+          }
+          return result
+        } finally {
+          if (payload?.key) activeAiControllers.delete(payload.key)
+        }
+      }
+      case 'runUBrowser':
+        return await runUBrowserQueue(payload || {})
+      case 'getFFmpegPath':
+        return findFFmpegBinary()
       case 'pluginBrowserWindowInvoke': {
         const child = childWindows.get(payload?.id)
         if (!child || child.plugin.id !== owner.plugin.id || child.childWin.isDestroyed()) return null
@@ -2773,6 +3069,7 @@ function wireIPC() {
       })),
       localOpen: usageStore.getLocalOpen(),
       schedules: usageStore.getSchedules(),
+      aiModels: usageStore.getAiModels(),
       mcpStatus: mcpServer ? mcpServer.getStatus() : { running: false, port: usageStore.getPrefs().mcpPort || DEFAULT_MCP_PORT, endpoint: '', lastError: null, requestCount: 0 },
       mcpTools: collectMcpTools(),
       allCommandTargets,
@@ -2835,6 +3132,14 @@ function wireIPC() {
     hideFloatBallTemporarily(30)
     return true
   })
+
+  ipcMain.handle('manager:upsert-ai-model', (event, entry) => (
+    isManagerSender(event) ? usageStore.upsertAiModel(entry) : null
+  ))
+
+  ipcMain.handle('manager:remove-ai-model', (event, id) => (
+    isManagerSender(event) && typeof id === 'string' ? usageStore.removeAiModel(id) : false
+  ))
 
   ipcMain.handle('manager:toggle-plugin-enabled', (event, pluginId, enabled) => {
     if (!isManagerSender(event) || typeof pluginId !== 'string') return false

@@ -1,14 +1,39 @@
 'use strict'
 
-const { ipcRenderer, webUtils } = require('electron')
+const { ipcRenderer, nativeImage, webUtils } = require('electron')
+const { spawn } = require('node:child_process')
 const fs = require('node:fs')
 const Module = require('node:module')
 const path = require('node:path')
+const { createSharpShim } = require('./sharp-shim.cjs')
+const { UBrowserClient } = require('./ubrowser.cjs')
 
 const _setImmediate = setImmediate
 process.once('loaded', () => {
   global.setImmediate = _setImmediate
 })
+
+// Electron 28+/45 ipcRenderer.sendTo compatibility shim (aligned with uTools 8.0.2)
+if (ipcRenderer && typeof ipcRenderer.on === 'function') {
+  const origOn = ipcRenderer.on.bind(ipcRenderer)
+  const origOnce = ipcRenderer.once.bind(ipcRenderer)
+  const wrapListener = fn => (event, ...args) => {
+    if (args[0] && typeof args[0] === 'object' && args[0].__senderId__) {
+      const wrappedEvent = Object.create(event)
+      Object.defineProperty(wrappedEvent, 'senderId', { value: args[0].__senderId__ })
+      fn(wrappedEvent, ...(Array.isArray(args[0].args) ? args[0].args : []))
+    } else {
+      fn(event, ...args)
+    }
+  }
+  ipcRenderer.on = (channel, listener) => origOn(channel, wrapListener(listener))
+  ipcRenderer.once = (channel, listener) => origOnce(channel, wrapListener(listener))
+  if (typeof ipcRenderer.sendTo !== 'function') {
+    ipcRenderer.sendTo = (...args) => {
+      ipcRenderer.send('plugin.api', 'fitIpcRendererSendTo', args)
+    }
+  }
+}
 
 // uTools 8.0 Electron 34+/45 File.prototype.path compatibility shim
 if (typeof window !== 'undefined' && window.File && webUtils && typeof webUtils.getPathForFile === 'function') {
@@ -261,6 +286,25 @@ const utoolsApi = Object.freeze({
   isDarkColors: () => ipcSendSync('isDarkColors'),
   isDev: () => ipcSendSync('isDev'),
   getUser: () => ipcSendSync('getUser'),
+  fetchUserServerTemporaryToken: () => ipcInvoke('fetchUserServerTemporaryToken'),
+  openPayment(options, callback) {
+    if (typeof callback === 'function') events.openPaymentCallback = callback
+    else delete events.openPaymentCallback
+    return ipcSendSync('openPayment', options)
+  },
+  fetchUserPayments: () => ipcInvoke('fetchUserPayments'),
+  openAccountPurchase(options, callback) {
+    if (typeof callback === 'function') events.openPaymentCallback = callback
+    else delete events.openPaymentCallback
+    return ipcSendSync('openAccountPurchase', options)
+  },
+  openPurchase(options, callback) {
+    if (typeof callback === 'function') events.openPaymentCallback = callback
+    else delete events.openPaymentCallback
+    const opts = options && typeof options === 'object' ? { ...options, purchase: true } : { purchase: true }
+    return ipcSendSync('openPayment', opts)
+  },
+  isPurchasedUser: () => ipcSendSync('isPurchasedUser'),
   getLocalId: () => ipcSendSync('getLocalId'),
   getNativeId: () => ipcSendSync('getNativeId'),
   getAppName: () => ipcSendSync('getAppName'),
@@ -279,8 +323,12 @@ const utoolsApi = Object.freeze({
   getSchedules: () => ipcSendSync('getSchedules'),
   removeSchedule: id => ipcSendSync('removeSchedule', id),
   redirect: (label, payload) => ipcSendSync('redirect', { label, payload }),
+  getIdleUBrowsers: () => ipcSendSync('getIdleUBrowsers'),
+  setUBrowserProxy: config => ipcSendSync('setUBrowserProxy', config),
+  clearUBrowserCache: () => ipcSendSync('clearUBrowserCache'),
   getCmdHotKey: cmd => ipcSendSync('getCmdHotKey', cmd),
   redirectHotKeySetting: (label, autocopy) => ipcSendSync('redirectHotKeySetting', { label, autocopy }),
+  redirectAiModelsSetting: () => ipcSendSync('redirectAiModelsSetting'),
 
   showNotification: (body, clickFeatureCode) => ipcSend('showNotification', { body, clickFeatureCode }),
   showOpenDialog: options => ipcSendSync('showOpenDialog', options),
@@ -325,6 +373,12 @@ const utoolsApi = Object.freeze({
   screenToDipRect: rect => ipcSendSync('screenToDipRect', rect),
   dipToScreenRect: rect => ipcSendSync('dipToScreenRect', rect),
   desktopCaptureSources: options => ipcInvoke('desktopCaptureSources', options),
+  screenColorPick(callback) {
+    if (typeof callback !== 'function') return ipcInvoke('screenColorPick')
+    ipcInvoke('screenColorPick').then(hex => {
+      if (hex) callback({ hex })
+    }).catch(() => {})
+  },
   screenCapture(callback) {
     if (typeof callback !== 'function') return ipcInvoke('screenCapture')
     ipcInvoke('screenCapture').then(dataUrl => {
@@ -337,7 +391,120 @@ const utoolsApi = Object.freeze({
   isMacOS: () => process.platform === 'darwin',
   isWindows: () => process.platform === 'win32',
   isLinux: () => process.platform === 'linux',
-  allAiModels: () => Promise.resolve([]),
+  allAiModels: () => ipcInvoke('allAiModels'),
+  ai(option, streamCallback) {
+    const params = option && typeof option === 'object' ? { ...option } : {}
+    const key = `ai:${Math.floor(65536 * (1 + Math.random())).toString(16).slice(1)}${Date.now().toString(36)}`
+    const isStream = typeof streamCallback === 'function'
+    params.stream = isStream
+    let promise
+    if (isStream) {
+      promise = new Promise((resolve, reject) => {
+        const listener = (_e, chunk) => {
+          if (!chunk) {
+            ipcRenderer.removeAllListeners(key)
+            resolve()
+            return
+          }
+          try { streamCallback(chunk) } catch (err) { console.error(err) }
+        }
+        ipcRenderer.on(key, listener)
+        ipcInvoke('ai', { key, params }).then(result => {
+          ipcRenderer.removeAllListeners(key)
+          resolve(result)
+        }).catch(err => {
+          ipcRenderer.removeAllListeners(key)
+          reject(err)
+        })
+      })
+    } else {
+      promise = ipcInvoke('ai', { key, params })
+    }
+    promise.abort = () => { ipcSend('aiAbort', key) }
+    return promise
+  },
+  get ubrowser() {
+    return new UBrowserClient(payload => ipcInvoke('runUBrowser', payload))
+  },
+  get sharp() {
+    try {
+      return require('sharp')
+    } catch {
+      return createSharpShim(nativeImage)
+    }
+  },
+  runFFmpeg(args, options) {
+    if (!Array.isArray(args) || !args.length || args.some(a => typeof a !== 'string')) {
+      throw new Error('runFFmpeg requires a non-empty string[] args')
+    }
+    const opts = typeof options === 'function' ? { onProgress: options } : (options && typeof options === 'object' ? options : {})
+    const onLog = typeof opts.onLog === 'function' ? opts.onLog : null
+    const onProgress = typeof opts.onProgress === 'function' ? opts.onProgress : null
+    let child = null
+    let aborted = false
+
+    const promise = new Promise((resolve, reject) => {
+      ipcInvoke('getFFmpegPath').then(binPath => {
+        try {
+          child = spawn(binPath || 'ffmpeg', args, { stdio: ['pipe', 'ignore', 'pipe'] })
+        } catch (err) {
+          reject(err)
+          return
+        }
+        const tail = []
+        let durationSec = null
+        child.stderr.on('data', chunk => {
+          const text = chunk.toString()
+          const trimmed = text.trim()
+          if (onLog && trimmed) onLog(trimmed)
+          if (onProgress && durationSec === null) {
+            const m = trimmed.match(/Duration:\s*(\d+):(\d{2}):(\d{2}(?:\.\d+)?)/)
+            if (m) durationSec = Number(m[1]) * 3600 + Number(m[2]) * 60 + Number(m[3])
+          }
+          if (onProgress && /time=\d+:\d{2}:\d{2}/.test(trimmed)) {
+            const prog = {}
+            for (const pair of trimmed.split(/\s+/)) {
+              const eq = pair.indexOf('=')
+              if (eq > 0) {
+                const k = pair.slice(0, eq)
+                const v = pair.slice(eq + 1)
+                prog[k] = /^-?\d+(?:\.\d+)?$/.test(v) ? Number(v) : v
+              }
+            }
+            if (prog.time && durationSec) {
+              const parts = String(prog.time).split(':')
+              const sec = Number(parts[0]) * 3600 + Number(parts[1]) * 60 + Number(parts[2])
+              prog.percent = Math.min(100, (sec / durationSec) * 100)
+            }
+            onProgress(prog)
+          } else if (trimmed) {
+            tail.push(trimmed)
+            if (tail.length > 6) tail.shift()
+          }
+        })
+        child.on('error', reject)
+        child.on('close', code => {
+          if (aborted) reject(new Error('ffmpeg aborted'))
+          else if (code !== 0) reject(new Error(tail.join('\n') || `ffmpeg exited with code ${code}`))
+          else resolve()
+        })
+      }).catch(reject)
+    })
+
+    promise.kill = () => {
+      if (!child || child.exitCode !== null) return
+      aborted = true
+      child.kill()
+    }
+    promise.quit = () => {
+      if (!child || child.exitCode !== null) return
+      try {
+        child.stdin.write('q\n')
+        child.stdin.end()
+      } catch { /* ignore */ }
+    }
+    return promise
+  },
 
   db: Object.freeze({
     put: doc => ipcSendSync('dbPut', doc),

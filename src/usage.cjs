@@ -33,6 +33,7 @@ class UsageStore {
       shortcuts: [],            // [{ id, accelerator, targetId, label, enabled }]
       localOpen: [],            // [{ id, name, target, keywords, isUrl }]
       schedules: [],            // [{ id, name, pluginId, targetId, cron, intervalMinutes, payload, enabled, lastRunAt, lastStatus, runCount }]
+      aiModels: [],             // [{ id, label, description, baseUrl, apiKey, model }]
       prefs: { ...DEFAULT_PREFS }
     }
     this._load()
@@ -73,6 +74,11 @@ class UsageStore {
             item && typeof item.id === 'string' && typeof item.name === 'string'
           ))
         }
+        if (Array.isArray(parsed.aiModels)) {
+          this.data.aiModels = parsed.aiModels.filter(item => (
+            item && typeof item.id === 'string' && typeof item.baseUrl === 'string' && typeof item.model === 'string'
+          ))
+        }
         if (parsed.prefs && typeof parsed.prefs === 'object') {
           this.data.prefs = { ...DEFAULT_PREFS, ...parsed.prefs }
         }
@@ -87,6 +93,7 @@ class UsageStore {
         shortcuts: [],
         localOpen: [],
         schedules: [],
+        aiModels: [],
         prefs: { ...DEFAULT_PREFS }
       }
     }
@@ -315,6 +322,41 @@ class UsageStore {
     const before = this.data.schedules.length
     this.data.schedules = this.data.schedules.filter(s => s.id !== id)
     if (this.data.schedules.length !== before) {
+      this._save()
+      return true
+    }
+    return false
+  }
+
+  getAiModels() {
+    return this.data.aiModels.map(m => ({ ...m }))
+  }
+
+  upsertAiModel(entry) {
+    if (!entry || typeof entry.baseUrl !== 'string' || typeof entry.model !== 'string') return null
+    const baseUrl = entry.baseUrl.trim()
+    const model = entry.model.trim()
+    if (!baseUrl || !model) return null
+    const id = entry.id || `ai:${Date.now().toString(36)}:${Math.random().toString(36).slice(2, 6)}`
+    const record = {
+      id,
+      label: typeof entry.label === 'string' && entry.label.trim() ? entry.label.trim() : model,
+      description: typeof entry.description === 'string' ? entry.description.trim() : baseUrl,
+      baseUrl,
+      apiKey: typeof entry.apiKey === 'string' ? entry.apiKey.trim() : '',
+      model
+    }
+    const idx = this.data.aiModels.findIndex(m => m.id === id)
+    if (idx !== -1) this.data.aiModels[idx] = record
+    else this.data.aiModels.push(record)
+    this._save()
+    return { ...record }
+  }
+
+  removeAiModel(id) {
+    const before = this.data.aiModels.length
+    this.data.aiModels = this.data.aiModels.filter(m => m.id !== id)
+    if (this.data.aiModels.length !== before) {
       this._save()
       return true
     }

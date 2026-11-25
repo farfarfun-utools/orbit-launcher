@@ -23,7 +23,11 @@ Orbit 是一个基于 REA 静态分析重构、采用 **Electron + Rust (`napi-r
   - **本地 MCP 服务（AI Agent 连接）**：内置本地回环 HTTP MCP Server（默认端口 `33128`，支持自定义端口），可将 Orbit 内置工具及所有插件注册的 `tools` / `utools.registerTool()` 直接暴露给外部 AI Agent 调用。
   - **桌面悬浮球（8.0.2 更新）**：可拖拽、点击呼出主框、拖拽文件直达匹配，支持右键「隐藏 30 分钟后自动恢复」。
   - **插件定时任务（8.0 新增）**：内置 5 段 Cron 与间隔周期调度器，支持管理中心可视化配置及插件 `utools.requestSchedule()` / `utools.onScheduleTrigger()` API。
-  - **8.0.2 完整开发者 API**：补齐 `File.prototype.path` Electron 兼容层、`getPluginLocalDataPath`、`getPluginTempPath`、`captureDisplay`、`getFileIconAsync`、`getCopiedFiles`、`getCmdHotKey`、`redirectHotKeySetting`、`requestSchedule`、`getSchedules`、`removeSchedule`。
+  - **100%（108 / 108）uTools 8.0.2 `window.utools` 完整 API 兼容**：
+    - `ubrowser` 自动化浏览器引擎（`goto`/`viewport`/`userAgent`/`css`/`evaluate`/`wait`/`when`/`click`/`value`/`screenshot`/`pdf`/`cookies`、`getIdleUBrowsers`、`setUBrowserProxy`、`clearUBrowserCache`）。
+    - `utools.ai`（支持 OpenAI / DeepSeek / Ollama 等 OpenAI 兼容接口的同步与 SSE 流式对话及 `abort()`）、`allAiModels`、`redirectAiModelsSetting`。
+    - `screenColorPick`（屏幕取色）、`runFFmpeg`（带进度解析与 `.kill()`/`.quit()`）、`sharp`（原生 `sharp` 优先，自动降级至 `nativeImage` 兼容层）。
+    - `File.prototype.path` 与 `ipcRenderer.sendTo` Electron 34+/45 兼容层、`getPluginLocalDataPath`、`getPluginTempPath`、`captureDisplay`、`getFileIconAsync`、`getCopiedFiles`、`getCmdHotKey`、`redirectHotKeySetting`、`requestSchedule`、`getSchedules`、`removeSchedule` 以及本地化账号/付费状态兼容接口。
 - **完整 9 标签管理中心**：点击顶栏右侧 Orbit 图标或搜索「插件管理 / 本地启动 / 全局快捷键 / 超级面板设置 / 定时任务 / AI Agent 连接 / 我的数据 / 设置 / 所有功能」即可打开：
   - **已安装插件**：支持安装 **`.upx`（Gzip+ASAR）**、**`.zip`**、单个 `plugin.json` 或批量扫描目录导入，支持启停插件、单独开关后台保活、查看运行中进程并一键结束。
   - **本地启动（Local Open）**：将本地文件、目录或常用网址与别名关键词加入主搜索框（也可直接拖拽文件到主框一键加入）。

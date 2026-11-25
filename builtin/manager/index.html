@@ -284,6 +284,17 @@
           <div class="setting-title" style="margin-bottom:6px;">已暴露给 AI Agent 的 MCP 工具列表</div>
           <div id="mcp-tools-list" class="pills"></div>
         </div>
+        <div class="card">
+          <div class="setting-title" style="margin-bottom:8px;">AI 模型配置（供插件调用 utools.ai / utools.allAiModels）</div>
+          <div class="form-row" style="margin-bottom:8px;">
+            <input id="ai-label" type="text" placeholder="显示名称（如 DeepSeek / 本地 Ollama）">
+            <input id="ai-base" type="text" placeholder="OpenAI 兼容接口（如 http://127.0.0.1:11434/v1）">
+            <input id="ai-model" type="text" placeholder="模型名（如 deepseek-chat / qwen2.5）">
+            <input id="ai-key" type="text" placeholder="API Key（本地模型可留空）">
+            <button id="btn-add-ai" class="btn primary">添加模型</button>
+          </div>
+          <div id="ai-model-list"></div>
+        </div>
       </section>
 
       <!-- 5. My Data -->
@@ -968,6 +979,25 @@
         pill.textContent = t.name
         return pill
       }))
+
+      const aiBox = document.getElementById('ai-model-list')
+      const models = state.aiModels || []
+      if (!models.length) {
+        aiBox.innerHTML = '<div class="empty-tip" style="padding:10px 0;">尚未添加 AI 模型。添加后插件可通过 utools.allAiModels() 与 utools.ai() 直接调用。</div>'
+      } else {
+        aiBox.replaceChildren(...models.map(m => {
+          const line = document.createElement('div')
+          line.className = 'feature-line'
+          const left = document.createElement('div')
+          left.textContent = `${m.label}（${m.model} · ${m.baseUrl}）`
+          const rm = document.createElement('button')
+          rm.className = 'btn sm danger'
+          rm.textContent = '删除'
+          rm.onclick = async () => { await window.orbitManager.removeAiModel(m.id); await refresh() }
+          line.append(left, rm)
+          return line
+        }))
+      }
     }
 
     async function refresh() {
@@ -1191,6 +1221,20 @@
       }, null, 2)
       utools.copyText(cfg)
       flash('已复制 MCP 客户端 JSON 配置到剪贴板')
+    })
+    document.getElementById('btn-add-ai').addEventListener('click', async () => {
+      const label = document.getElementById('ai-label').value.trim()
+      const baseUrl = document.getElementById('ai-base').value.trim()
+      const model = document.getElementById('ai-model').value.trim()
+      const apiKey = document.getElementById('ai-key').value.trim()
+      if (!baseUrl || !model) { flash('请填写接口地址（Base URL）和模型名称'); return }
+      await window.orbitManager.upsertAiModel({ label: label || model, baseUrl, model, apiKey })
+      document.getElementById('ai-label').value = ''
+      document.getElementById('ai-base').value = ''
+      document.getElementById('ai-model').value = ''
+      document.getElementById('ai-key').value = ''
+      flash(`已添加 AI 模型「${label || model}」`)
+      await refresh()
     })
 
     utools.onPluginEnter(({ code }) => {

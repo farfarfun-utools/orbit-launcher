@@ -28,5 +28,7 @@ window.orbitManager = {
   upsertSchedule: task => ipcRenderer.invoke('manager:upsert-schedule', task),
   removeSchedule: id => ipcRenderer.invoke('manager:remove-schedule', id),
   runSchedule: id => ipcRenderer.invoke('manager:run-schedule', id),
-  hideFloatBall30m: () => ipcRenderer.invoke('manager:hide-floatball-30m')
+  hideFloatBall30m: () => ipcRenderer.invoke('manager:hide-floatball-30m'),
+  upsertAiModel: entry => ipcRenderer.invoke('manager:upsert-ai-model', entry),
+  removeAiModel: id => ipcRenderer.invoke('manager:remove-ai-model', id)
 }
