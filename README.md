@@ -33,17 +33,18 @@ Orbit 是一个跨平台桌面启动器（支持 Linux、macOS 与 Windows），
 npm ci
 npm run check
 npm test
-npm run build      # 打包当前平台到 dist/
-npm run package    # 打包并归档当前平台发布包到 release/
+npm run build:linux  # 生成 Linux .deb 安装包到 release/
+npm run build:mac    # 生成 macOS Universal .dmg 安装包到 release/
+npm run build:win    # 生成 Windows x64 NSIS .exe 安装包到 release/
 ```
 
 ### GitHub Actions 自动发版
 
 - **CI（`.github/workflows/ci.yml`）**：在 `ubuntu-latest`、`macos-latest`、`windows-latest` 上自动执行语法检查与单元测试。
-- **Release（`.github/workflows/release.yml`）**：推送与 `package.json` 版本一致的 `v*` 标签（如 `v0.1.0`）或手动触发 `workflow_dispatch`，自动为三大平台各生成一个发布归档并附带 `SHA256SUMS.txt`：
-  - Linux：`Orbit-v<version>-linux-x64.tar.gz`
-  - macOS：`Orbit-v<version>-macos-universal.zip`（同时兼容 Apple Silicon 与 Intel）
-  - Windows：`Orbit-v<version>-win32-x64.zip`
+- **Release（`.github/workflows/release.yml`）**：推送与 `package.json` 版本一致的 `v*` 标签（如 `v0.1.0`）或手动触发 `workflow_dispatch`，自动为三大平台各生成一个原生安装包并附带 `SHA256SUMS.txt`：
+  - Linux：`Orbit-v<version>-linux-x64.deb`
+  - macOS：`Orbit-v<version>-macos-universal.dmg`（同时兼容 Apple Silicon 与 Intel）
+  - Windows：`Orbit-v<version>-win-x64-setup.exe`（NSIS 安装向导）
 
 首次运行可用内置「便笺」体验插件功能，也可在搜索框直接输入 `记: 内容` 或 `note: text` 触发正则指令快速摘录。
 

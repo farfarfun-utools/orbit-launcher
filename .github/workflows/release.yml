@@ -41,25 +41,25 @@ jobs:
         run: npm test
 
   build:
-    name: Package (${{ matrix.label }})
+    name: Build Installer (${{ matrix.label }})
     needs: verify
     runs-on: ${{ matrix.runner }}
     strategy:
       fail-fast: false
       matrix:
         include:
-          - label: linux-x64
+          - label: linux-deb
             runner: ubuntu-latest
-            platform: linux
-            arch: x64
-          - label: macos-universal
+            build_cmd: npm run build:linux
+            asset_path: release/*.deb
+          - label: macos-dmg
             runner: macos-latest
-            platform: darwin
-            arch: universal
-          - label: win32-x64
+            build_cmd: npm run build:mac
+            asset_path: release/*.dmg
+          - label: windows-exe
             runner: windows-latest
-            platform: win32
-            arch: x64
+            build_cmd: npm run build:win
+            asset_path: release/*.exe
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
@@ -70,13 +70,15 @@ jobs:
         run: npm ci
       - name: Run tests
         run: npm test
-      - name: Build and archive release package
-        run: node scripts/package.mjs --platform ${{ matrix.platform }} --arch ${{ matrix.arch }}
-      - name: Upload platform archive
+      - name: Build installer package
+        env:
+          CSC_IDENTITY_AUTO_DISCOVERY: 'false'
+        run: ${{ matrix.build_cmd }}
+      - name: Upload installer artifact
         uses: actions/upload-artifact@v4
         with:
           name: orbit-${{ matrix.label }}
-          path: release/Orbit-*
+          path: ${{ matrix.asset_path }}
           if-no-files-found: error
 
   release:
@@ -88,7 +90,7 @@ jobs:
       contents: write
     steps:
       - uses: actions/checkout@v4
-      - name: Download all platform archives
+      - name: Download all platform installers
         uses: actions/download-artifact@v4
         with:
           pattern: orbit-*
