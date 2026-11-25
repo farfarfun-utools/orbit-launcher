@@ -1,26 +1,46 @@
 {
   "pluginName": "管理中心",
-  "version": "1.0.0",
-  "description": "Orbit 内置插件管理、偏好设置与功能总览",
+  "version": "1.2.0",
+  "description": "Orbit 内置插件管理、本地启动、全局快捷键、超级面板、我的数据与偏好设置",
   "main": "index.html",
   "preload": "preload.js",
   "pluginSetting": {
-    "height": 580
+    "height": 600
   },
   "features": [
     {
       "code": "plugins",
-      "explain": "管理已安装的本地插件与批量导入",
-      "cmds": ["插件管理", "管理中心", "plugins"]
+      "explain": "管理已安装插件、启停状态、后台驻留进程与批量导入",
+      "cmds": ["插件管理", "已安装插件", "管理中心", "plugins"]
+    },
+    {
+      "code": "localopen",
+      "explain": "管理「本地启动」文件、文件夹与自定义网址快捷入口",
+      "cmds": ["本地启动", "快捷启动", "localopen"]
+    },
+    {
+      "code": "shortcuts",
+      "explain": "为插件指令、clear 与超级面板绑定全局快捷键",
+      "cmds": ["全局快捷键", "快捷键", "shortcuts"]
+    },
+    {
+      "code": "superpanel",
+      "explain": "配置超级面板触发键与固定快捷项",
+      "cmds": ["超级面板设置", "superpanel"]
+    },
+    {
+      "code": "data",
+      "explain": "查看各插件本地数据库统计并按需清理数据",
+      "cmds": ["我的数据", "插件数据", "data"]
     },
     {
       "code": "settings",
-      "explain": "外观主题、全局快捷键与常规偏好设置",
+      "explain": "外观主题、主呼出键、后台保活与 Rust 原生引擎设置",
       "cmds": ["设置", "偏好设置", "settings"]
     },
     {
       "code": "tools",
-      "explain": "查看所有插件指令与注册的 AI 工具",
+      "explain": "汇总展示所有已启用功能指令与 AI 工具",
       "cmds": ["所有功能", "AI 工具", "tools"]
     }
   ]

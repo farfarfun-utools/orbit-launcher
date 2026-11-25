@@ -5,10 +5,14 @@ const path = require('node:path')
 
 const MAX_ENTRIES = 500
 const DEFAULT_PREFS = Object.freeze({
-  theme: 'system',          // 'system' | 'light' | 'dark'
-  hotkey: 'Alt+Space',      // global toggle shortcut
+  theme: 'system',              // 'system' | 'light' | 'dark'
+  hotkey: 'Alt+Space',          // global main launcher toggle shortcut
+  superPanelEnabled: true,
+  superPanelHotkey: 'Alt+Q',    // global Super Panel trigger shortcut
   hideOnBlur: true,
-  clipboardAutoStart: true
+  clipboardAutoStart: true,
+  keepPluginsAlive: true,       // keep closed plugins warm in background until `clear`
+  placeholder: 'Hi, Orbit'
 })
 
 class UsageStore {
@@ -17,6 +21,11 @@ class UsageStore {
     this.data = {
       usage: {},
       pinnedIds: [],
+      superPanelPins: [],
+      disabledPlugins: [],
+      noKeepAlivePlugins: [],
+      shortcuts: [],            // [{ id, accelerator, targetId, label, enabled }]
+      localOpen: [],            // [{ id, name, target, keywords, isUrl }]
       prefs: { ...DEFAULT_PREFS }
     }
     this._load()
@@ -33,20 +42,52 @@ class UsageStore {
         if (Array.isArray(parsed.pinnedIds)) {
           this.data.pinnedIds = parsed.pinnedIds.filter(id => typeof id === 'string')
         }
+        if (Array.isArray(parsed.superPanelPins)) {
+          this.data.superPanelPins = parsed.superPanelPins.filter(id => typeof id === 'string')
+        }
+        if (Array.isArray(parsed.disabledPlugins)) {
+          this.data.disabledPlugins = parsed.disabledPlugins.filter(id => typeof id === 'string')
+        }
+        if (Array.isArray(parsed.noKeepAlivePlugins)) {
+          this.data.noKeepAlivePlugins = parsed.noKeepAlivePlugins.filter(id => typeof id === 'string')
+        }
+        if (Array.isArray(parsed.shortcuts)) {
+          this.data.shortcuts = parsed.shortcuts.filter(s => (
+            s && typeof s.id === 'string' && typeof s.accelerator === 'string' && typeof s.targetId === 'string'
+          ))
+        }
+        if (Array.isArray(parsed.localOpen)) {
+          this.data.localOpen = parsed.localOpen.filter(item => (
+            item && typeof item.id === 'string' && typeof item.name === 'string' && typeof item.target === 'string'
+          ))
+        }
         if (parsed.prefs && typeof parsed.prefs === 'object') {
           this.data.prefs = { ...DEFAULT_PREFS, ...parsed.prefs }
         }
       }
     } catch {
-      this.data = { usage: {}, pinnedIds: [], prefs: { ...DEFAULT_PREFS } }
+      this.data = {
+        usage: {},
+        pinnedIds: [],
+        superPanelPins: [],
+        disabledPlugins: [],
+        noKeepAlivePlugins: [],
+        shortcuts: [],
+        localOpen: [],
+        prefs: { ...DEFAULT_PREFS }
+      }
     }
   }
 
   _save() {
-    fs.mkdirSync(path.dirname(this.filePath), { recursive: true })
-    const tmp = `${this.filePath}.tmp.${process.pid}`
-    fs.writeFileSync(tmp, JSON.stringify(this.data, null, 2), { mode: 0o600 })
-    fs.renameSync(tmp, this.filePath)
+    try {
+      fs.mkdirSync(path.dirname(this.filePath), { recursive: true })
+      const tmp = `${this.filePath}.tmp.${process.pid}`
+      fs.writeFileSync(tmp, JSON.stringify(this.data, null, 2), { mode: 0o600 })
+      fs.renameSync(tmp, this.filePath)
+    } catch {
+      // ignore disk errors for non-critical state
+    }
   }
 
   record(id, now = Date.now()) {
@@ -60,11 +101,12 @@ class UsageStore {
         .slice(0, keys.length - MAX_ENTRIES)
         .forEach(oldKey => delete this.data.usage[oldKey])
     }
-    try {
-      this._save()
-    } catch {
-      // ignore disk errors for non-critical frecency stats
-    }
+    this._save()
+  }
+
+  clearUsage() {
+    this.data.usage = {}
+    this._save()
   }
 
   getUsage() {
@@ -86,12 +128,132 @@ class UsageStore {
       this.data.pinnedIds.push(id)
       pinned = true
     }
-    try {
-      this._save()
-    } catch {
-      // ignore
-    }
+    this._save()
     return pinned
+  }
+
+  getSuperPanelPins() {
+    return [...this.data.superPanelPins]
+  }
+
+  toggleSuperPanelPin(id) {
+    if (typeof id !== 'string' || !id) return false
+    const idx = this.data.superPanelPins.indexOf(id)
+    let pinned
+    if (idx !== -1) {
+      this.data.superPanelPins.splice(idx, 1)
+      pinned = false
+    } else {
+      this.data.superPanelPins.push(id)
+      pinned = true
+    }
+    this._save()
+    return pinned
+  }
+
+  getDisabledPlugins() {
+    return [...this.data.disabledPlugins]
+  }
+
+  setPluginDisabled(pluginId, disabled) {
+    if (typeof pluginId !== 'string' || !pluginId) return false
+    const set = new Set(this.data.disabledPlugins)
+    if (disabled) set.add(pluginId)
+    else set.delete(pluginId)
+    this.data.disabledPlugins = [...set]
+    this._save()
+    return set.has(pluginId)
+  }
+
+  getNoKeepAlivePlugins() {
+    return [...this.data.noKeepAlivePlugins]
+  }
+
+  setPluginNoKeepAlive(pluginId, noKeepAlive) {
+    if (typeof pluginId !== 'string' || !pluginId) return false
+    const set = new Set(this.data.noKeepAlivePlugins)
+    if (noKeepAlive) set.add(pluginId)
+    else set.delete(pluginId)
+    this.data.noKeepAlivePlugins = [...set]
+    this._save()
+    return set.has(pluginId)
+  }
+
+  getShortcuts() {
+    return this.data.shortcuts.map(s => ({ ...s }))
+  }
+
+  upsertShortcut(entry) {
+    if (!entry || typeof entry.accelerator !== 'string' || typeof entry.targetId !== 'string') return null
+    const accel = entry.accelerator.trim()
+    const targetId = entry.targetId.trim()
+    if (!accel || !targetId) return null
+    const id = entry.id || `sc:${Date.now().toString(36)}:${Math.random().toString(36).slice(2, 6)}`
+    const record = {
+      id,
+      accelerator: accel,
+      targetId,
+      label: typeof entry.label === 'string' && entry.label.trim() ? entry.label.trim() : targetId,
+      enabled: entry.enabled !== false
+    }
+    const idx = this.data.shortcuts.findIndex(s => s.id === id)
+    if (idx !== -1) this.data.shortcuts[idx] = record
+    else this.data.shortcuts.push(record)
+    this._save()
+    return record
+  }
+
+  removeShortcut(id) {
+    const before = this.data.shortcuts.length
+    this.data.shortcuts = this.data.shortcuts.filter(s => s.id !== id)
+    if (this.data.shortcuts.length !== before) {
+      this._save()
+      return true
+    }
+    return false
+  }
+
+  getLocalOpen() {
+    return this.data.localOpen.map(item => ({ ...item, keywords: [...(item.keywords || [])] }))
+  }
+
+  addLocalOpen({ name, target, keywords = [], isUrl = false }) {
+    if (typeof target !== 'string' || !target.trim()) return null
+    const cleanTarget = target.trim()
+    const existing = this.data.localOpen.find(i => i.target === cleanTarget)
+    const cleanName = typeof name === 'string' && name.trim() ? name.trim() : path.basename(cleanTarget) || cleanTarget
+    const cleanKeywords = Array.isArray(keywords)
+      ? keywords.filter(k => typeof k === 'string' && k.trim()).map(k => k.trim())
+      : typeof keywords === 'string'
+        ? keywords.split(/[,，\s]+/).map(k => k.trim()).filter(Boolean)
+        : []
+    if (existing) {
+      existing.name = cleanName
+      existing.keywords = cleanKeywords
+      existing.isUrl = Boolean(isUrl)
+      this._save()
+      return { ...existing }
+    }
+    const item = {
+      id: `localopen:${Date.now().toString(36)}:${Math.random().toString(36).slice(2, 6)}`,
+      name: cleanName,
+      target: cleanTarget,
+      keywords: cleanKeywords,
+      isUrl: Boolean(isUrl)
+    }
+    this.data.localOpen.push(item)
+    this._save()
+    return { ...item }
+  }
+
+  removeLocalOpen(id) {
+    const before = this.data.localOpen.length
+    this.data.localOpen = this.data.localOpen.filter(item => item.id !== id)
+    if (this.data.localOpen.length !== before) {
+      this._save()
+      return true
+    }
+    return false
   }
 
   getPrefs() {
@@ -100,21 +262,13 @@ class UsageStore {
 
   setPref(key, value) {
     this.data.prefs[key] = value
-    try {
-      this._save()
-    } catch {
-      // ignore
-    }
+    this._save()
   }
 
   updatePrefs(patch) {
     if (!patch || typeof patch !== 'object') return this.getPrefs()
     this.data.prefs = { ...this.data.prefs, ...patch }
-    try {
-      this._save()
-    } catch {
-      // ignore
-    }
+    this._save()
     return this.getPrefs()
   }
 }

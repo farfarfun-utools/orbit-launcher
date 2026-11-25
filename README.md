@@ -16,7 +16,13 @@ Orbit 是一个基于 REA 静态分析重构、采用 **Electron + Rust (`napi-r
   - 按插件独立隔离 Electron Session，通过 `session.setPreloads([apisdk.cjs])` 先注入完整 `window.utools`，再加载插件自带的 Node `preload.js`（`nodeIntegration: false, sandbox: false, contextIsolation: false`），直接兼容本地 Node preload 插件。
   - **独立分离窗口（Detach）**：在插件内按 `Ctrl/Cmd+D`、双击顶栏或点击分离图标即可将插件分离为独立可缩放窗口（支持置顶、子输入框、重载、开发者工具），同时释放主搜索框。
   - **完整 `window.utools` API**：涵盖生命周期（`onPluginReady` / `onPluginEnter` / `onPluginOut` / `onPluginDetach` / `onMainPush`）、窗口与子输入框（`setExpendHeight` / `setSubInput*` / `createBrowserWindow` / `sendToParent`）、数据库（`db` + `db.promises` + 附件 `postAttachment`/`getAttachment` + `dbStorage` + `dbCryptoStorage`）、对话框、系统与屏幕信息、剪贴板、`redirect`、`setFeature`/`removeFeature`/`getFeatures` 及 `registerTool`。
-- **内置管理中心与插件安装**：点击顶栏右侧 Orbit 图标或搜索「插件管理 / 设置」即可打开内置管理中心，支持安装 **`.upx`（Gzip+ASAR）安装包**、**`.zip` 插件包**、单个 `plugin.json` 或**批量扫描目录导入本地插件**，也可直接将 `.upx` / `.zip` / `plugin.json` 拖入搜索框一键安装；内置「剪贴板历史」「便笺」、即时计算器、网址直达与常用系统指令。
+- **超级面板（Super Panel）**：通过全局快捷键（默认 `Alt+Q`，可自定义）或托盘菜单在鼠标光标处呼出上下文超级面板，自动识别剪贴板文本/图片/文件、活动窗口、当前 Finder/Explorer 目录与浏览器 URL，自动匹配支持插件、实时计算、网页搜索、一键「加入本地启动」，并支持将任意指令固定到超级面板。
+- **后台保活与 `clear` 指令**：插件退出后默认在后台驻留缓存（二次打开 0ms 秒开），随时可在主框输入 `clear` 一键清理全部后台插件释放内存，或在管理中心按插件单独控制是否保活与结束进程；同时内置 `重启 Orbit`、`退出 Orbit`、`清空剪贴板历史`、`锁定屏幕` 与 `本机 IP` 等常用原生指令。
+- **完整 7 标签管理中心**：点击顶栏右侧 Orbit 图标或搜索「插件管理 / 本地启动 / 全局快捷键 / 超级面板设置 / 我的数据 / 设置 / 所有功能」即可打开：
+  - **已安装插件**：支持安装 **`.upx`（Gzip+ASAR）**、**`.zip`**、单个 `plugin.json` 或批量扫描目录导入，支持启停插件、单独开关后台保活、查看运行中进程并一键结束。
+  - **本地启动（Local Open）**：将本地文件、目录或常用网址与别名关键词加入主搜索框（也可直接拖拽文件到主框一键加入）。
+  - **全局快捷键**：按键录制并绑定任意全局快捷键到指定插件指令、`clear` 或超级面板。
+  - **我的数据**：查看各插件本地 DB 文档数、KV 项、附件数与占用体积，支持单插件清空数据、重置使用记录与清空剪贴板历史。
 - **CommonJS 预加载兼容**：通过 `apisdk.cjs` 以独立 CommonJS 加载器执行插件 `preload.js` 及其相对依赖，避免 Electron 新版本受上层 `package.json` 的 `"type": "module"` 影响导致 `require is not defined`。
 
 ## 快捷键

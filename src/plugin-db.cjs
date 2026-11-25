@@ -249,6 +249,30 @@ class PluginDatabase {
     if (!validateId(docId) || !Object.hasOwn(this.state.attachments, docId)) return null
     return this.state.attachments[docId].type || null
   }
+
+  getStats() {
+    let bytes = 0
+    try {
+      if (fs.existsSync(this.filePath)) bytes += fs.statSync(this.filePath).size
+    } catch { /* ignore */ }
+    for (const meta of Object.values(this.state.attachments)) {
+      bytes += Number(meta?.size || 0)
+    }
+    return {
+      pluginId: this.pluginId,
+      docCount: Object.keys(this.state.docs).length,
+      kvCount: Object.keys(this.state.kv).length + Object.keys(this.state.cryptoKv).length,
+      attachmentCount: Object.keys(this.state.attachments).length,
+      bytes
+    }
+  }
+
+  clearAll() {
+    this.state = { docs: {}, kv: {}, cryptoKv: {}, attachments: {} }
+    try { fs.rmSync(this.filePath, { force: true }) } catch { /* ignore */ }
+    try { fs.rmSync(this.attachDir, { recursive: true, force: true }) } catch { /* ignore */ }
+    return true
+  }
 }
 
 module.exports = { PluginDatabase }

@@ -1,0 +1,311 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self' 'unsafe-inline'; img-src 'self' orbit-icon: data:; object-src 'none'; base-uri 'none'">
+  <title>超级面板</title>
+  <style>
+    :root {
+      --bg: #f4f4f4;
+      --surface: #ffffff;
+      --fg: #212121;
+      --muted: #7a7a7a;
+      --border: #cecece;
+      --hover: #e5e5e5;
+      --accent: #f18325;
+      --chip-bg: rgba(0, 0, 0, 0.06);
+    }
+    :root[data-theme="dark"] {
+      --bg: #303133;
+      --surface: #3a3c3f;
+      --fg: #e8e8e8;
+      --muted: #a0a0a6;
+      --border: #515151;
+      --hover: #47494d;
+      --accent: #f18325;
+      --chip-bg: rgba(255, 255, 255, 0.08);
+    }
+    * { box-sizing: border-box; }
+    [hidden] { display: none !important; }
+    html, body {
+      margin: 0;
+      padding: 0;
+      width: 100%;
+      overflow: hidden;
+      background: var(--bg);
+      color: var(--fg);
+      font-family: system-ui, "PingFang SC", "Helvetica Neue", "Microsoft Yahei", sans-serif;
+      user-select: none;
+    }
+    .sp-shell {
+      width: 100%;
+      border: 1px solid var(--border);
+      background: var(--bg);
+      display: flex;
+      flex-direction: column;
+    }
+    .sp-header {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      padding: 8px 10px;
+      border-bottom: 1px solid var(--border);
+      min-height: 38px;
+      -webkit-app-region: drag;
+    }
+    .sp-badge {
+      font-size: 11px;
+      font-weight: 600;
+      padding: 2px 6px;
+      border-radius: 4px;
+      background: var(--accent);
+      color: #fff;
+      flex: 0 0 auto;
+    }
+    .sp-ctx-preview {
+      flex: 1;
+      min-width: 0;
+      font-size: 12px;
+      color: var(--muted);
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+    .sp-ctx-thumb {
+      width: 24px;
+      height: 24px;
+      border-radius: 4px;
+      object-fit: cover;
+      border: 1px solid var(--border);
+      flex: 0 0 auto;
+    }
+    .sp-gear {
+      width: 24px;
+      height: 24px;
+      border: 0;
+      border-radius: 5px;
+      background: transparent;
+      color: var(--muted);
+      cursor: pointer;
+      display: grid;
+      place-items: center;
+      font-size: 14px;
+      flex: 0 0 auto;
+      -webkit-app-region: no-drag;
+    }
+    .sp-gear:hover { background: var(--hover); color: var(--fg); }
+    .sp-body {
+      padding: 8px;
+      max-height: 460px;
+      overflow-y: auto;
+    }
+    .sp-section { margin-bottom: 8px; }
+    .sp-section:last-child { margin-bottom: 0; }
+    .sp-title {
+      font-size: 11px;
+      font-weight: 600;
+      color: var(--muted);
+      padding: 2px 6px 5px;
+    }
+    .sp-grid {
+      display: grid;
+      grid-template-columns: repeat(4, 1fr);
+      gap: 4px;
+    }
+    .sp-item {
+      border: 0;
+      background: transparent;
+      color: var(--fg);
+      border-radius: 7px;
+      padding: 8px 4px 7px;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      gap: 5px;
+      cursor: pointer;
+      text-align: center;
+      min-width: 0;
+    }
+    .sp-item:hover,
+    .sp-item.active { background: var(--hover); }
+    .sp-icon {
+      width: 28px;
+      height: 28px;
+      border-radius: 7px;
+      background: var(--chip-bg);
+      display: grid;
+      place-items: center;
+      font-size: 15px;
+      overflow: hidden;
+    }
+    .sp-icon img { width: 24px; height: 24px; object-fit: contain; border-radius: 5px; }
+    .sp-label {
+      font-size: 11.5px;
+      line-height: 1.25;
+      max-width: 100%;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      display: -webkit-box;
+      -webkit-box-orient: vertical;
+      -webkit-line-clamp: 2;
+      word-break: break-all;
+    }
+    .sp-foot {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      padding: 5px 10px;
+      border-top: 1px solid var(--border);
+      font-size: 11px;
+      color: var(--muted);
+    }
+  </style>
+</head>
+<body>
+  <div class="sp-shell" id="shell">
+    <div class="sp-header">
+      <span class="sp-badge" id="ctx-type">超级面板</span>
+      <img class="sp-ctx-thumb" id="ctx-thumb" alt="" hidden>
+      <span class="sp-ctx-preview" id="ctx-preview">无剪贴板或上下文内容</span>
+      <button class="sp-gear" id="btn-settings" title="超级面板设置">⚙</button>
+    </div>
+    <div class="sp-body" id="body"></div>
+    <div class="sp-foot">
+      <span id="ctx-window">Orbit 超级面板</span>
+      <span>Esc 关闭</span>
+    </div>
+  </div>
+  <script>
+    const bodyEl = document.getElementById('body')
+    const shellEl = document.getElementById('shell')
+    let flatButtons = []
+    let selected = 0
+
+    function setTheme(dark) {
+      document.documentElement.dataset.theme = dark ? 'dark' : 'light'
+    }
+
+    function updateActive(next) {
+      if (!flatButtons.length) return
+      flatButtons[selected]?.classList.remove('active')
+      selected = (next + flatButtons.length) % flatButtons.length
+      flatButtons[selected]?.classList.add('active')
+      flatButtons[selected]?.scrollIntoView({ block: 'nearest' })
+    }
+
+    function makeIcon(item) {
+      const wrap = document.createElement('div')
+      wrap.className = 'sp-icon'
+      if (item.iconUrl) {
+        const img = document.createElement('img')
+        img.src = item.iconUrl
+        img.alt = ''
+        img.onerror = () => { wrap.textContent = item.glyph || '◇' }
+        wrap.append(img)
+      } else {
+        wrap.textContent = item.glyph || '◇'
+      }
+      return wrap
+    }
+
+    function render(data) {
+      setTheme(Boolean(data.dark))
+      const ctx = data.context || {}
+      const badgeEl = document.getElementById('ctx-type')
+      const thumbEl = document.getElementById('ctx-thumb')
+      const previewEl = document.getElementById('ctx-preview')
+      const winEl = document.getElementById('ctx-window')
+
+      thumbEl.hidden = true
+      if (ctx.type === 'img' && ctx.data) {
+        badgeEl.textContent = '图片'
+        thumbEl.src = ctx.data
+        thumbEl.hidden = false
+        previewEl.textContent = '剪贴板图片'
+      } else if (ctx.type === 'files' && ctx.data?.length) {
+        badgeEl.textContent = `文件 (${ctx.data.length})`
+        previewEl.textContent = ctx.data[0].name || ctx.data[0].path
+      } else if (ctx.type === 'text' && ctx.data) {
+        badgeEl.textContent = '文本'
+        previewEl.textContent = ctx.data.replace(/\s+/g, ' ').slice(0, 60)
+      } else if (ctx.folderPath) {
+        badgeEl.textContent = '文件夹'
+        previewEl.textContent = ctx.folderPath
+      } else {
+        badgeEl.textContent = '超级面板'
+        previewEl.textContent = '快捷指令与固定插件'
+      }
+
+      const metaParts = []
+      if (ctx.activeWindow?.app) metaParts.push(ctx.activeWindow.app)
+      else if (ctx.activeWindow?.title) metaParts.push(ctx.activeWindow.title.slice(0, 26))
+      if (ctx.browserUrl) metaParts.push(ctx.browserUrl.replace(/^https?:\/\//, '').slice(0, 28))
+      winEl.textContent = metaParts.join(' · ') || 'Orbit 超级面板'
+
+      bodyEl.replaceChildren()
+      flatButtons = []
+      selected = 0
+
+      for (const sec of (data.sections || [])) {
+        if (!sec.items?.length) continue
+        const sectionEl = document.createElement('div')
+        sectionEl.className = 'sp-section'
+        const titleEl = document.createElement('div')
+        titleEl.className = 'sp-title'
+        titleEl.textContent = sec.title
+        const gridEl = document.createElement('div')
+        gridEl.className = 'sp-grid'
+
+        for (const item of sec.items) {
+          const btn = document.createElement('button')
+          btn.type = 'button'
+          btn.className = 'sp-item'
+          btn.title = item.hint ? `${item.label}\n${item.hint}` : item.label
+          btn.append(makeIcon(item))
+          const lbl = document.createElement('span')
+          lbl.className = 'sp-label'
+          lbl.textContent = item.label
+          btn.append(lbl)
+          const idx = flatButtons.length
+          btn.addEventListener('pointerenter', () => updateActive(idx))
+          btn.addEventListener('click', () => window.superPanel.execute(item))
+          flatButtons.push(btn)
+          gridEl.append(btn)
+        }
+
+        sectionEl.append(titleEl, gridEl)
+        bodyEl.append(sectionEl)
+      }
+
+      if (flatButtons.length) updateActive(0)
+      requestAnimationFrame(() => {
+        const h = Math.min(540, Math.max(140, Math.ceil(shellEl.offsetHeight)))
+        window.superPanel.resize(h)
+      })
+    }
+
+    document.getElementById('btn-settings').addEventListener('click', () => {
+      window.superPanel.openSettings()
+    })
+
+    document.addEventListener('keydown', e => {
+      if (e.key === 'Escape') {
+        window.superPanel.hide()
+      } else if (e.key === 'ArrowRight') {
+        e.preventDefault(); updateActive(selected + 1)
+      } else if (e.key === 'ArrowLeft') {
+        e.preventDefault(); updateActive(selected - 1)
+      } else if (e.key === 'ArrowDown') {
+        e.preventDefault(); updateActive(selected + 4)
+      } else if (e.key === 'ArrowUp') {
+        e.preventDefault(); updateActive(selected - 4)
+      } else if (e.key === 'Enter') {
+        e.preventDefault(); flatButtons[selected]?.click()
+      }
+    })
+
+    window.superPanel.onShow(render)
+    window.superPanel.onTheme(setTheme)
+  </script>
+</body>
+</html>

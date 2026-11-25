@@ -26,7 +26,10 @@ const SVG_ICONS = {
   lock: 'data:image/svg+xml,' + encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 32 32"><rect width="32" height="32" rx="8" fill="#dc2626"/><rect x="10" y="14.5" width="12" height="9" rx="2" fill="#fff"/><path d="M12.5 14.5V12a3.5 3.5 0 0 1 7 0v2.5" fill="none" stroke="#fff" stroke-width="2.2"/></svg>'),
   calc: 'data:image/svg+xml,' + encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 32 32"><rect width="32" height="32" rx="8" fill="#f18325"/><path d="M10 13.5h12M10 18.5h12" stroke="#fff" stroke-width="2.6" stroke-linecap="round"/></svg>'),
   url: 'data:image/svg+xml,' + encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 32 32"><rect width="32" height="32" rx="8" fill="#0ea5e9"/><path d="M11 21L21 11M13.5 11H21v7.5" fill="none" stroke="#fff" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/></svg>'),
-  plugin: 'data:image/svg+xml,' + encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 32 32"><rect width="32" height="32" rx="8" fill="#7c3aed"/><polygon points="16,7.5 24,16 16,24.5 8,16" fill="none" stroke="#fff" stroke-width="2.2"/></svg>')
+  plugin: 'data:image/svg+xml,' + encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 32 32"><rect width="32" height="32" rx="8" fill="#7c3aed"/><polygon points="16,7.5 24,16 16,24.5 8,16" fill="none" stroke="#fff" stroke-width="2.2"/></svg>'),
+  clear: 'data:image/svg+xml,' + encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 32 32"><rect width="32" height="32" rx="8" fill="#ef4444"/><path d="M10 12h12M12 12l1 11h6l1-11M14 9h4" fill="none" stroke="#fff" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"/></svg>'),
+  super: 'data:image/svg+xml,' + encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 32 32"><rect width="32" height="32" rx="8" fill="#f59e0b"/><path d="M17.5 7L10 17h6l-1.5 8L22 15h-6l1.5-8z" fill="#fff"/></svg>'),
+  localopen: 'data:image/svg+xml,' + encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 32 32"><rect width="32" height="32" rx="8" fill="#10b981"/><path d="M9 12.5A1.5 1.5 0 0 1 10.5 11h4l2 2h5a1.5 1.5 0 0 1 1.5 1.5v6A1.5 1.5 0 0 1 21.5 22h-11A1.5 1.5 0 0 1 9 20.5z" fill="#fff"/></svg>')
 }
 const GLYPHS = {
   app: '▦',
@@ -327,6 +330,9 @@ async function load() {
   if (seq !== refreshSeq || !res || pluginOpen) return
 
   setTheme(res.dark)
+  if (typeof res.placeholder === 'string' && res.placeholder) {
+    queryInput.placeholder = res.placeholder
+  }
 
   if (res.mode === 'home') {
     const sections = []
@@ -356,7 +362,7 @@ async function executeItem(item) {
     const outcome = await window.orbit.execute(item.id, payload)
     if (outcome?.message) showToast(outcome.message, false, 2400)
     if (item.type === 'action' || item.type === 'calc') {
-      if (item.id === 'action:install-dropped') setAttachment(null)
+      if (item.id === 'action:install-dropped' || item.id === 'action:add-localopen-dropped') setAttachment(null)
       else await load()
     }
   } catch (error) {
@@ -524,10 +530,16 @@ window.addEventListener('blur', () => document.body.classList.remove('show-idx')
 
 window.orbit.onShow(info => {
   if (info && typeof info.dark === 'boolean') setTheme(info.dark)
+  if (info && typeof info.placeholder === 'string' && info.placeholder) {
+    queryInput.placeholder = info.placeholder
+  }
+  if (info && typeof info.prefill === 'string') {
+    queryInput.value = info.prefill
+  }
   if (!pluginOpen) {
     load()
     queryInput.focus()
-    queryInput.select()
+    if (!info?.prefill) queryInput.select()
   }
 })
 

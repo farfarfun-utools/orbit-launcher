@@ -20,6 +20,7 @@ const { installPluginPackage } = require('./installer.cjs')
 const native = require('./native.cjs')
 const { PluginDatabase } = require('./plugin-db.cjs')
 const { filterAndRankEntries } = require('./search.cjs')
+const { buildSuperPanelPayload } = require('./superpanel.cjs')
 const { UsageStore } = require('./usage.cjs')
 
 const execute = promisify(execFile)
@@ -46,6 +47,7 @@ protocol.registerSchemesAsPrivileged([
 ])
 
 let win
+let superPanelWin = null
 let tray
 let active = null
 let usageStore
@@ -53,6 +55,8 @@ let quitting = false
 let dialogOpen = false
 let shortcutLabel = ''
 let registeredHotkey = ''
+let superPanelShortcutLabel = ''
+let registeredSuperPanelHotkey = ''
 let manifests = []
 let plugins = []
 let appEntries = []
@@ -70,6 +74,7 @@ let currentLauncherHeight = INIT_HEIGHT
 let nextChildWinId = 1
 let iconExtractGeneration = 0
 
+const MAX_BACKGROUND_PLUGINS = 6
 const history = []
 const iconRegistry = new Map()
 const iconUrlByPath = new Map()
@@ -78,8 +83,10 @@ const dynamicFeatures = new Map()
 const registeredTools = new Map()
 const pluginSessions = new Map()
 const webContentsOwners = new Map()
+const backgroundPlugins = new Map()
 const detachedWindows = new Map()
 const childWindows = new Map()
+const registeredCustomShortcuts = new Map()
 
 function isDarkMode() {
   const pref = usageStore?.getPrefs().theme || 'system'
@@ -104,6 +111,10 @@ function applyThemeEverywhere() {
       state.detachWin.setBackgroundColor(bg)
       state.detachWin.webContents.send('detach:theme', dark)
     }
+  }
+  if (superPanelWin && !superPanelWin.isDestroyed()) {
+    superPanelWin.setBackgroundColor(bg)
+    superPanelWin.webContents.send('superpanel:theme', dark)
   }
 }
 
@@ -382,7 +393,7 @@ function setMainHeight(totalHeight) {
   }
 }
 
-function showWindow() {
+function showWindow(extra = {}) {
   if (!win || win.isDestroyed()) return
   if (!win.isVisible()) positionWindow()
   win.show()
@@ -390,7 +401,8 @@ function showWindow() {
   if (active && !active.focus && !active.view.webContents.isDestroyed()) {
     active.view.webContents.focus()
   }
-  win.webContents.send('orbit:show', { dark: isDarkMode(), shortcut: shortcutLabel })
+  const placeholder = usageStore?.getPrefs().placeholder || 'Hi, Orbit'
+  win.webContents.send('orbit:show', { dark: isDarkMode(), shortcut: shortcutLabel, placeholder, ...extra })
 }
 
 function toggleWindow() {
@@ -418,8 +430,13 @@ function registerGlobalHotkey(preferred) {
   globalShortcut.unregisterAll()
   registeredHotkey = ''
   shortcutLabel = ''
+  registeredSuperPanelHotkey = ''
+  superPanelShortcutLabel = ''
+  registeredCustomShortcuts.clear()
+
+  const prefs = usageStore ? usageStore.getPrefs() : {}
   const candidates = [...new Set([
-    preferred,
+    preferred || prefs.hotkey,
     'Alt+Space',
     'CommandOrControl+Shift+Space',
     'Alt+Q'
@@ -430,11 +447,43 @@ function registerGlobalHotkey(preferred) {
       if (globalShortcut.register(key, toggleWindow)) {
         registeredHotkey = key
         shortcutLabel = formatHotkeyDisplay(key)
-        return true
+        break
       }
     } catch { /* try next */ }
   }
-  return false
+
+  if (prefs.superPanelEnabled !== false) {
+    const spCandidates = [...new Set([
+      prefs.superPanelHotkey,
+      'Alt+Q',
+      'CommandOrControl+Shift+E'
+    ].filter(k => k && k !== registeredHotkey))]
+    for (const key of spCandidates) {
+      try {
+        if (globalShortcut.register(key, () => { showSuperPanel().catch(console.warn) })) {
+          registeredSuperPanelHotkey = key
+          superPanelShortcutLabel = formatHotkeyDisplay(key)
+          break
+        }
+      } catch { /* try next */ }
+    }
+  }
+
+  // Register user-defined global shortcuts mapped to plugins or commands
+  if (usageStore) {
+    for (const sc of usageStore.getShortcuts()) {
+      if (!sc.enabled || !sc.accelerator || !sc.targetId) continue
+      if (sc.accelerator === registeredHotkey || sc.accelerator === registeredSuperPanelHotkey) continue
+      try {
+        const ok = globalShortcut.register(sc.accelerator, () => {
+          triggerShortcutTarget(sc.targetId).catch(console.warn)
+        })
+        if (ok) registeredCustomShortcuts.set(sc.id, sc.accelerator)
+      } catch { /* ignore invalid or conflicting shortcut */ }
+    }
+  }
+
+  return Boolean(registeredHotkey)
 }
 
 function settingsPath() {
@@ -486,8 +535,10 @@ function getAllPluginFeatures(plugin) {
 function rebuildCatalog() {
   const pluginEntries = []
   const matchers = []
+  const disabledSet = new Set(usageStore ? usageStore.getDisabledPlugins() : [])
 
   for (const plugin of plugins) {
+    if (!plugin.isManager && disabledSet.has(plugin.id)) continue
     const allFeatures = getAllPluginFeatures(plugin)
     allFeatures.forEach((feature, slot) => {
       const iconUrl = registerIcon(feature.icon || plugin.logo)
@@ -527,7 +578,29 @@ function rebuildCatalog() {
     })
   }
 
+  const bgCount = backgroundPlugins.size
+  const detachCount = detachedWindows.size
+  const clearHint = bgCount || detachCount
+    ? `当前有 ${bgCount} 个后台驻留插件${detachCount ? `、${detachCount} 个分离窗口` : ''} · 回车清理后台释放内存`
+    : '当前无后台驻留插件（可在偏好设置中管理后台保活）'
+
   const nativeEntries = [
+    {
+      id: 'native:clear',
+      type: 'action',
+      icon: 'clear',
+      label: 'clear',
+      hint: clearHint,
+      keywords: ['clear', 'kill', '清理', '清理后台', '清理插件', '释放内存', '结束后台']
+    },
+    {
+      id: 'native:superpanel',
+      type: 'action',
+      icon: 'super',
+      label: '超级面板',
+      hint: `在光标处呼出上下文超级面板${superPanelShortcutLabel ? ` (${superPanelShortcutLabel})` : ''}`,
+      keywords: ['super', 'superpanel', '超级面板', '快捷面板']
+    },
     {
       id: 'action:import-file',
       type: 'action',
@@ -553,6 +626,14 @@ function rebuildCatalog() {
       keywords: ['reload', 'refresh', '刷新', '重新加载']
     },
     {
+      id: 'native:clear-clipboard',
+      type: 'action',
+      icon: 'clipboard',
+      label: '清空剪贴板历史',
+      hint: `当前已记录 ${history.length} 条（保留置顶项）`,
+      keywords: ['clearclip', '清空剪贴板', '清理剪贴板']
+    },
+    {
       id: 'native:ip',
       type: 'action',
       icon: 'network',
@@ -567,8 +648,36 @@ function rebuildCatalog() {
       label: '锁定屏幕',
       hint: '立即锁定当前系统会话',
       keywords: ['lock', 'lockscreen', '锁屏', '锁定']
+    },
+    {
+      id: 'native:restart',
+      type: 'action',
+      icon: 'refresh',
+      label: '重启 Orbit',
+      hint: '重新启动 Orbit 启动器',
+      keywords: ['restart', 'relaunch', '重启']
+    },
+    {
+      id: 'native:quit',
+      type: 'action',
+      icon: 'lock',
+      label: '退出 Orbit',
+      hint: '退出 Orbit 与全部后台插件',
+      keywords: ['quit', 'exit', '退出']
     }
   ]
+
+  const localOpenEntries = (usageStore ? usageStore.getLocalOpen() : []).map(item => ({
+    id: item.id,
+    type: 'localopen',
+    icon: item.isUrl ? 'url' : 'localopen',
+    iconUrl: null,
+    label: item.name,
+    hint: item.target,
+    keywords: [item.name, ...(item.keywords || []), '本地启动', 'localopen'],
+    target: item.target,
+    isUrl: Boolean(item.isUrl)
+  }))
 
   const indexedApps = appEntries.map(item => ({
     ...item,
@@ -577,6 +686,7 @@ function rebuildCatalog() {
 
   entries = [
     ...pluginEntries,
+    ...localOpenEntries,
     ...nativeEntries,
     ...indexedApps
   ]
@@ -628,6 +738,7 @@ function searchEntries(rawQuery = '', attachment = null) {
       mode: 'home',
       dark: isDarkMode(),
       shortcut: shortcutLabel,
+      placeholder: usageStore?.getPrefs().placeholder || 'Hi, Orbit',
       pinned: pinnedItems,
       recent: recentItems,
       plugins: pluginItems
@@ -649,11 +760,11 @@ function searchEntries(rawQuery = '', attachment = null) {
   const recommended = []
   const rows = []
 
-  // Dragging or pasting a .upx / .zip / plugin.json offers one-click installation
-  if (attachment?.type === 'files' && attachment.data.length === 1 && attachment.data[0].isFile) {
+  // Dragging or pasting a file/folder offers one-click install (for packages) or Local Open
+  if (attachment?.type === 'files' && attachment.data.length === 1) {
     const f = attachment.data[0]
     const lower = f.name.toLowerCase()
-    if (lower.endsWith('.upx') || lower.endsWith('.zip') || lower === 'plugin.json') {
+    if (f.isFile && (lower.endsWith('.upx') || lower.endsWith('.zip') || lower === 'plugin.json')) {
       rows.push({
         id: 'action:install-dropped',
         type: 'action',
@@ -665,6 +776,16 @@ function searchEntries(rawQuery = '', attachment = null) {
         ranges: []
       })
     }
+    rows.push({
+      id: 'action:add-localopen-dropped',
+      type: 'action',
+      icon: 'localopen',
+      iconUrl: null,
+      label: `加入「本地启动」：${f.name}`,
+      hint: f.path,
+      payload: f.path,
+      ranges: []
+    })
   }
 
   for (const item of ranked) {
@@ -706,22 +827,18 @@ function searchEntries(rawQuery = '', attachment = null) {
     mode: 'search',
     dark: isDarkMode(),
     shortcut: shortcutLabel,
+    placeholder: usageStore?.getPrefs().placeholder || 'Hi, Orbit',
     rows,
     best: best.slice(0, 16),
     recommended: recommended.slice(0, 16)
   }
 }
 
-function closePlugin(isKill = true) {
-  if (!active) return
-  const closing = active
-  active = null
-  const wc = closing.view.webContents
+function destroyPluginState(state) {
+  if (!state?.view) return
+  const wc = state.view.webContents
   try {
-    if (!wc.isDestroyed()) wc.send('orbit:plugin-out', Boolean(isKill))
-  } catch { /* ignore */ }
-  try {
-    win.contentView.removeChildView(closing.view)
+    if (!wc.isDestroyed()) wc.send('orbit:plugin-out', true)
   } catch { /* ignore */ }
   webContentsOwners.delete(wc.id)
   setTimeout(() => {
@@ -729,6 +846,112 @@ function closePlugin(isKill = true) {
       if (!wc.isDestroyed()) wc.close()
     } catch { /* ignore */ }
   }, 80)
+}
+
+function getRunningPluginSummary() {
+  const list = []
+  if (active) {
+    list.push({ pluginId: active.plugin.id, pluginName: active.plugin.name, mode: 'active', label: active.label })
+  }
+  for (const bg of backgroundPlugins.values()) {
+    list.push({ pluginId: bg.plugin.id, pluginName: bg.plugin.name, mode: 'background', label: bg.label, lastUsedAt: bg.lastUsedAt })
+  }
+  for (const det of detachedWindows.values()) {
+    list.push({ pluginId: det.plugin.id, pluginName: det.plugin.name, mode: 'detach', label: det.label })
+  }
+  return list
+}
+
+function killPluginProcess(pluginId) {
+  let count = 0
+  if (active?.plugin.id === pluginId) {
+    closePlugin(true)
+    count += 1
+  }
+  const bg = backgroundPlugins.get(pluginId)
+  if (bg) {
+    backgroundPlugins.delete(pluginId)
+    destroyPluginState(bg)
+    count += 1
+  }
+  for (const det of [...detachedWindows.values()]) {
+    if (det.plugin.id === pluginId && !det.detachWin.isDestroyed()) {
+      det.detachWin.close()
+      count += 1
+    }
+  }
+  if (count) {
+    rebuildCatalog()
+    notifyChange()
+  }
+  return count
+}
+
+function clearBackgroundPlugins(includeDetached = false) {
+  let killed = 0
+  for (const [id, bg] of [...backgroundPlugins.entries()]) {
+    backgroundPlugins.delete(id)
+    destroyPluginState(bg)
+    killed += 1
+  }
+  if (includeDetached) {
+    for (const det of [...detachedWindows.values()]) {
+      if (!det.detachWin.isDestroyed()) {
+        det.detachWin.close()
+        killed += 1
+      }
+    }
+  }
+  rebuildCatalog()
+  notifyChange()
+  return killed
+}
+
+function closePlugin(isKill = false) {
+  if (!active) return
+  const closing = active
+  active = null
+  const wc = closing.view.webContents
+  try {
+    win.contentView.removeChildView(closing.view)
+  } catch { /* ignore */ }
+
+  const noKeepAliveSet = new Set(usageStore ? usageStore.getNoKeepAlivePlugins() : [])
+  const shouldKeepAlive = !isKill
+    && !quitting
+    && !closing.plugin.isManager
+    && usageStore?.getPrefs().keepPluginsAlive !== false
+    && !noKeepAliveSet.has(closing.plugin.id)
+    && !wc.isDestroyed()
+
+  if (shouldKeepAlive) {
+    try { wc.send('orbit:plugin-out', false) } catch { /* ignore */ }
+    closing.type = 'background'
+    closing.lastUsedAt = Date.now()
+    const prev = backgroundPlugins.get(closing.plugin.id)
+    if (prev && prev !== closing) destroyPluginState(prev)
+    backgroundPlugins.set(closing.plugin.id, closing)
+
+    // Evict oldest warm views beyond cap
+    while (backgroundPlugins.size > MAX_BACKGROUND_PLUGINS) {
+      let oldestKey = null
+      let oldestTime = Infinity
+      for (const [k, v] of backgroundPlugins.entries()) {
+        if ((v.lastUsedAt || 0) < oldestTime) {
+          oldestTime = v.lastUsedAt || 0
+          oldestKey = k
+        }
+      }
+      if (!oldestKey) break
+      const victim = backgroundPlugins.get(oldestKey)
+      backgroundPlugins.delete(oldestKey)
+      destroyPluginState(victim)
+    }
+    rebuildCatalog()
+  } else {
+    destroyPluginState(closing)
+  }
+
   if (win && !win.isDestroyed()) {
     win.webContents.send('orbit:plugin', null)
     setMainHeight(currentLauncherHeight)
@@ -736,7 +959,45 @@ function closePlugin(isKill = true) {
 }
 
 async function openPlugin(plugin, feature, enterType = 'text', enterPayload = null) {
-  closePlugin(true)
+  closePlugin(false)
+
+  const iconUrl = registerIcon(feature.icon || plugin.logo)
+  const initialPluginHeight = plugin.height || DEFAULT_PLUGIN_HEIGHT
+  const payload = enterPayload !== null ? enterPayload : (feature.commands[0] || '')
+
+  // Instant re-entry if plugin is warm in background cache
+  const cached = backgroundPlugins.get(plugin.id)
+  if (cached && cached.view && !cached.view.webContents.isDestroyed()) {
+    backgroundPlugins.delete(plugin.id)
+    cached.type = 'main'
+    cached.plugin = plugin
+    cached.feature = feature
+    cached.label = feature.label
+    cached.pluginName = plugin.name
+    cached.iconUrl = iconUrl
+    cached.placeholder = null
+    cached.focus = false
+    active = cached
+    webContentsOwners.set(cached.view.webContents.id, cached)
+
+    win.contentView.addChildView(cached.view)
+    setMainHeight(INIT_HEIGHT + initialPluginHeight)
+    win.webContents.send('orbit:plugin', {
+      pluginId: plugin.id,
+      label: cached.label,
+      pluginName: cached.pluginName,
+      iconUrl: cached.iconUrl
+    })
+    cached.view.webContents.send('orbit:plugin-enter', {
+      code: feature.code,
+      type: enterType,
+      payload,
+      option: {}
+    })
+    if (!cached.focus) cached.view.webContents.focus()
+    rebuildCatalog()
+    return
+  }
 
   const ses = getPluginSession(plugin.id)
   const webPreferences = {
@@ -752,8 +1013,6 @@ async function openPlugin(plugin, feature, enterType = 'text', enterPayload = nu
 
   const view = new WebContentsView({ webPreferences })
   const wc = view.webContents
-  const iconUrl = registerIcon(feature.icon || plugin.logo)
-  const initialPluginHeight = plugin.height || DEFAULT_PLUGIN_HEIGHT
 
   const state = {
     type: 'main',
@@ -788,7 +1047,7 @@ async function openPlugin(plugin, feature, enterType = 'text', enterPayload = nu
     if (input.type !== 'keyDown') return
     if (input.key === 'Escape') {
       event.preventDefault()
-      if (state.type === 'main') closePlugin(true)
+      if (state.type === 'main') closePlugin(false)
     } else if ((input.control || input.meta) && input.key.toLowerCase() === 'd' && state.type === 'main') {
       event.preventDefault()
       detachActivePlugin()
@@ -797,7 +1056,6 @@ async function openPlugin(plugin, feature, enterType = 'text', enterPayload = nu
 
   wc.on('did-finish-load', () => {
     if (wc.isDestroyed()) return
-    const payload = enterPayload !== null ? enterPayload : (feature.commands[0] || '')
     wc.send('orbit:plugin-ready')
     wc.send('orbit:plugin-enter', {
       code: feature.code,
@@ -812,6 +1070,130 @@ async function openPlugin(plugin, feature, enterType = 'text', enterPayload = nu
     await wc.loadURL(pathToFileURL(plugin.main).href)
   } else {
     await wc.loadURL('about:blank')
+  }
+}
+
+function ensureSuperPanelWindow() {
+  if (superPanelWin && !superPanelWin.isDestroyed()) return superPanelWin
+  superPanelWin = new BrowserWindow({
+    width: 344,
+    height: 240,
+    resizable: false,
+    frame: false,
+    alwaysOnTop: true,
+    skipTaskbar: true,
+    show: false,
+    backgroundColor: getWindowBg(),
+    webPreferences: {
+      preload: path.join(__dirname, 'superpanel-preload.cjs'),
+      contextIsolation: true,
+      sandbox: true
+    }
+  })
+  superPanelWin.on('blur', () => {
+    if (superPanelWin && !superPanelWin.isDestroyed() && superPanelWin.isVisible()) {
+      superPanelWin.hide()
+    }
+  })
+  superPanelWin.on('closed', () => {
+    superPanelWin = null
+  })
+  superPanelWin.loadFile(path.join(__dirname, 'superpanel.html')).catch(console.warn)
+  return superPanelWin
+}
+
+function captureSuperPanelContext() {
+  const ctx = {
+    type: 'empty',
+    data: null,
+    activeWindow: native.available ? native.getActiveWindowInfo() : { app: '', title: '' },
+    folderPath: native.available ? native.readCurrentFolderPath() : '',
+    browserUrl: native.available ? native.readCurrentBrowserUrl() : ''
+  }
+  const files = readClipboardFiles()
+  if (files.length) {
+    ctx.type = 'files'
+    ctx.data = files
+    return ctx
+  }
+  const img = clipboard.readImage()
+  if (img && !img.isEmpty()) {
+    ctx.type = 'img'
+    ctx.data = img.toDataURL()
+    return ctx
+  }
+  const text = clipboard.readText()
+  if (text && text.trim()) {
+    ctx.type = 'text'
+    ctx.data = text
+  }
+  return ctx
+}
+
+async function showSuperPanel() {
+  const sp = ensureSuperPanelWindow()
+  if (sp.webContents.isLoading()) {
+    await new Promise(resolve => sp.webContents.once('did-finish-load', resolve))
+  }
+  const context = captureSuperPanelContext()
+  const payload = buildSuperPanelPayload({
+    dark: isDarkMode(),
+    context,
+    entries,
+    matchers: pluginMatchers,
+    pinnedIds: usageStore ? usageStore.getSuperPanelPins() : [],
+    urlCheck: webURL,
+    bareUrlCheck: bareDomainURL
+  })
+
+  const cursor = screen.getCursorScreenPoint()
+  const { workArea } = screen.getDisplayNearestPoint(cursor)
+  const w = 344
+  const h = sp.getBounds().height || 240
+  const x = Math.max(workArea.x + 8, Math.min(cursor.x - Math.round(w / 2), workArea.x + workArea.width - w - 8))
+  const y = Math.max(workArea.y + 8, Math.min(cursor.y + 12, workArea.y + workArea.height - h - 8))
+  sp.setBackgroundColor(getWindowBg())
+  sp.setBounds({ x, y, width: w, height: h })
+  sp.webContents.send('superpanel:show', payload)
+  sp.show()
+  sp.focus()
+}
+
+async function triggerShortcutTarget(targetId) {
+  if (!targetId || typeof targetId !== 'string') return
+  if (targetId === 'native:superpanel') {
+    await showSuperPanel()
+    return
+  }
+  if (targetId === 'native:clear') {
+    const killed = clearBackgroundPlugins(false)
+    showWindow()
+    if (Notification.isSupported()) {
+      new Notification({ title: 'Orbit', body: killed ? `已清理 ${killed} 个后台运行插件` : '当前无后台驻留插件' }).show()
+    }
+    return
+  }
+  const item = entries.find(e => e.id === targetId)
+  if (!item) return
+  if (item.type === 'plugin') {
+    showWindow()
+    usageStore?.record(item.id)
+    await openPlugin(item.plugin, item.feature, 'text', item.feature.commands[0] || '')
+    return
+  }
+  if (item.type === 'localopen') {
+    usageStore?.record(item.id)
+    if (item.isUrl) {
+      const safe = webURL(item.target) || bareDomainURL(item.target)
+      if (safe) await shell.openExternal(safe)
+    } else {
+      await shell.openPath(item.target)
+    }
+    return
+  }
+  if (item.type === 'app') {
+    usageStore?.record(item.id)
+    await launchDesktopApp(item)
   }
 }
 
@@ -1511,6 +1893,7 @@ function wireIPC() {
 
   ipcMain.on('orbit:plugin-menu', event => {
     if (!fromLauncher(event) || !active) return
+    const currentPlugin = active.plugin
     const menu = Menu.buildFromTemplate([
       { label: '分离为独立窗口 (Ctrl+D)', click: () => detachActivePlugin() },
       { label: '重新加载插件', click: () => active?.view.webContents.reload() },
@@ -1520,9 +1903,10 @@ function wireIPC() {
         if (wc.isDevToolsOpened()) wc.closeDevTools()
         else wc.openDevTools({ mode: 'detach' })
       } },
-      { label: '打开插件目录', click: () => active && shell.openPath(active.plugin.root) },
+      { label: '打开插件目录', click: () => shell.openPath(currentPlugin.root) },
       { type: 'separator' },
-      { label: '退出插件 (Esc)', click: () => closePlugin(true) }
+      { label: '隐藏到后台 (Esc)', click: () => closePlugin(false) },
+      { label: '完全退出插件（释放内存）', click: () => closePlugin(true) }
     ])
     menu.popup({ window: win })
   })
@@ -1530,7 +1914,11 @@ function wireIPC() {
   ipcMain.on('orbit:item-menu', (event, item) => {
     if (!fromLauncher(event) || !item?.id) return
     const pinnedSet = new Set(usageStore.getPinnedIds())
+    const spPinnedSet = new Set(usageStore.getSuperPanelPins())
     const isPinned = pinnedSet.has(item.id)
+    const isSpPinned = spPinnedSet.has(item.id)
+    const fullEntry = entries.find(e => e.id === item.id)
+
     const template = [
       {
         label: isPinned ? '从首页取消固定' : '固定到首页',
@@ -1538,15 +1926,46 @@ function wireIPC() {
           usageStore.togglePinnedId(item.id)
           notifyChange()
         }
+      },
+      {
+        label: isSpPinned ? '取消固定「超级面板」' : '固定到「超级面板」',
+        click: () => {
+          usageStore.toggleSuperPanelPin(item.id)
+          notifyChange()
+        }
       }
     ]
+
+    if (fullEntry?.type === 'plugin' && backgroundPlugins.has(fullEntry.plugin.id)) {
+      template.push({
+        label: '结束后台驻留进程',
+        click: () => killPluginProcess(fullEntry.plugin.id)
+      })
+    }
+
+    if (fullEntry?.type === 'localopen') {
+      if (!fullEntry.isUrl) {
+        template.push({ label: '打开所在目录', click: () => shell.showItemInFolder(fullEntry.target) })
+      }
+      template.push({ type: 'separator' }, {
+        label: '从「本地启动」移除',
+        click: () => {
+          usageStore.removeLocalOpen(fullEntry.id)
+          rebuildCatalog()
+          notifyChange()
+        }
+      })
+    } else if (fullEntry?.type === 'app' && fullEntry.filename) {
+      template.push({ label: '打开应用所在位置', click: () => shell.showItemInFolder(fullEntry.filename) })
+    }
+
     if (item.removable && item.manifest) {
       template.push(
         { label: '打开插件目录', click: () => shell.openPath(path.dirname(item.manifest)) },
         { type: 'separator' },
         {
           label: '移除此插件',
-          click: () => savePlugins(manifests.filter(m => m !== item.manifest))
+          click: () => removeInstalledPlugin(item.manifest)
         }
       )
     }
@@ -1560,7 +1979,7 @@ function wireIPC() {
   })
 
   ipcMain.on('orbit:hide', event => { if (fromLauncher(event)) win.hide() })
-  ipcMain.on('orbit:close-plugin', event => { if (fromLauncher(event)) closePlugin(true) })
+  ipcMain.on('orbit:close-plugin', event => { if (fromLauncher(event)) closePlugin(false) })
   ipcMain.on('orbit:input', (event, text) => {
     if (fromLauncher(event) && active && typeof text === 'string') {
       active.view.webContents.send('orbit:subinput-change', text.slice(0, 4096))
@@ -1586,6 +2005,43 @@ function wireIPC() {
       return null
     }
 
+    if (id === 'native:clear') {
+      const killed = clearBackgroundPlugins(false)
+      return {
+        message: killed
+          ? `已清理 ${killed} 个后台驻留插件并释放内存`
+          : '当前没有在后台驻留的插件'
+      }
+    }
+
+    if (id === 'native:superpanel') {
+      win.hide()
+      await showSuperPanel()
+      return null
+    }
+
+    if (id === 'native:clear-clipboard') {
+      const kept = history.filter(h => h.pinned)
+      const cleared = history.length - kept.length
+      history.length = 0
+      history.push(...kept)
+      rebuildCatalog()
+      return { message: cleared ? `已清空 ${cleared} 条剪贴板历史（保留置顶）` : '剪贴板历史已为空' }
+    }
+
+    if (id === 'native:restart') {
+      quitting = true
+      app.relaunch()
+      app.exit(0)
+      return null
+    }
+
+    if (id === 'native:quit') {
+      quitting = true
+      app.quit()
+      return null
+    }
+
     if (id === 'native:ip') {
       const ips = getLocalIPs()
       const text = ips.length ? ips[0].split(' ')[0] : '127.0.0.1'
@@ -1597,6 +2053,14 @@ function wireIPC() {
       win.hide()
       await lockScreen()
       return null
+    }
+
+    if (id === 'action:add-localopen-dropped') {
+      if (typeof payload !== 'string' || !payload) return null
+      const added = usageStore.addLocalOpen({ name: path.basename(payload), target: payload, isUrl: false })
+      rebuildCatalog()
+      notifyChange()
+      return { message: `已将「${added?.name || payload}」加入本地启动` }
     }
 
     if (id === 'action:install-dropped') {
@@ -1681,6 +2145,20 @@ function wireIPC() {
       return null
     }
 
+    if (item.type === 'localopen') {
+      usageStore?.record(item.id)
+      if (item.isUrl) {
+        const safe = webURL(item.target) || bareDomainURL(item.target)
+        if (!safe) throw new Error('无效的网址目标')
+        await shell.openExternal(safe)
+      } else {
+        const err = await shell.openPath(item.target)
+        if (err) throw new Error(err)
+      }
+      win.hide()
+      return null
+    }
+
     if (item.type === 'app') {
       usageStore?.record(item.id)
       await launchDesktopApp(item)
@@ -1689,6 +2167,72 @@ function wireIPC() {
     }
 
     return null
+  })
+
+  // Super Panel IPCs
+  const fromSuperPanel = event => superPanelWin && !superPanelWin.isDestroyed() && event.sender === superPanelWin.webContents
+  ipcMain.on('superpanel:hide', event => {
+    if (fromSuperPanel(event)) superPanelWin.hide()
+  })
+  ipcMain.on('superpanel:resize', (event, height) => {
+    if (!fromSuperPanel(event) || !Number.isFinite(height)) return
+    const bounds = superPanelWin.getBounds()
+    const { workArea } = screen.getDisplayMatching(bounds)
+    const nextH = Math.max(120, Math.min(540, Math.round(height)))
+    const nextY = Math.max(workArea.y + 8, Math.min(bounds.y, workArea.y + workArea.height - nextH - 8))
+    superPanelWin.setBounds({ x: bounds.x, y: nextY, width: bounds.width, height: nextH })
+  })
+  ipcMain.on('superpanel:settings', event => {
+    if (!fromSuperPanel(event)) return
+    superPanelWin.hide()
+    showWindow()
+    openManager('superpanel')
+  })
+  ipcMain.handle('superpanel:execute', async (event, action) => {
+    if (!fromSuperPanel(event) || !action) return false
+    superPanelWin.hide()
+    if (action.kind === 'copy-text' && typeof action.payload === 'string') {
+      writeClipboard(action.payload)
+      if (Notification.isSupported()) {
+        new Notification({ title: 'Orbit 超级面板', body: `已复制：${action.payload.slice(0, 60)}` }).show()
+      }
+      return true
+    }
+    if (action.kind === 'open-url' && typeof action.payload === 'string') {
+      const safe = webURL(action.payload) || bareDomainURL(action.payload)
+      if (safe) await shell.openExternal(safe)
+      return true
+    }
+    if (action.kind === 'open-launcher') {
+      showWindow({ prefill: typeof action.payload === 'string' ? action.payload : '' })
+      return true
+    }
+    if (action.kind === 'add-localopen' && typeof action.payload === 'string') {
+      const added = usageStore.addLocalOpen({ name: path.basename(action.payload), target: action.payload, isUrl: false })
+      rebuildCatalog()
+      notifyChange()
+      if (Notification.isSupported()) {
+        new Notification({ title: 'Orbit 本地启动', body: `已添加「${added?.name || action.payload}」` }).show()
+      }
+      return true
+    }
+    if (action.kind === 'reveal-path' && typeof action.payload === 'string') {
+      shell.showItemInFolder(action.payload)
+      return true
+    }
+    if (action.kind === 'matcher') {
+      const matcher = pluginMatchers.find(m => m.id === action.id)
+      if (!matcher) return false
+      showWindow()
+      usageStore?.record(`plugin:${matcher.plugin.id}:${matcher.feature.code}`)
+      await openPlugin(matcher.plugin, matcher.feature, matcher.matchType, action.payload)
+      return true
+    }
+    if (action.kind === 'entry') {
+      await triggerShortcutTarget(action.id)
+      return true
+    }
+    return false
   })
 
   // Detached window chrome IPCs
@@ -1725,15 +2269,27 @@ function wireIPC() {
   // Built-in Management Center privileged IPCs (strictly scoped to manager plugin)
   ipcMain.handle('manager:state', event => {
     if (!isManagerSender(event)) return null
-    return {
-      appVersion: app.getVersion(),
-      platform: process.platform,
-      nativeInfo: native.info(),
-      prefs: usageStore.getPrefs(),
-      shortcut: shortcutLabel,
-      registeredHotkey,
-      appCount: appEntries.length,
-      plugins: plugins.map(p => ({
+    const disabledSet = new Set(usageStore.getDisabledPlugins())
+    const noKeepAliveSet = new Set(usageStore.getNoKeepAlivePlugins())
+    const spPinSet = new Set(usageStore.getSuperPanelPins())
+    const homePinSet = new Set(usageStore.getPinnedIds())
+    const running = getRunningPluginSummary()
+    const runningByPlugin = new Map()
+    for (const r of running) runningByPlugin.set(r.pluginId, r.mode)
+
+    const allCommandTargets = entries
+      .filter(e => e.type === 'plugin' || e.type === 'localopen' || e.id === 'native:clear' || e.id === 'native:superpanel')
+      .map(e => ({
+        id: e.id,
+        label: e.pluginName && e.pluginName !== e.label ? `${e.pluginName} · ${e.label}` : e.label,
+        type: e.type,
+        pinnedHome: homePinSet.has(e.id),
+        pinnedSuper: spPinSet.has(e.id)
+      }))
+
+    const pluginsState = plugins.map(p => {
+      const dbStats = getPluginDb(p.id).getStats()
+      return {
         id: p.id,
         name: p.name,
         version: p.version,
@@ -1742,16 +2298,54 @@ function wireIPC() {
         manifest: p.manifest,
         root: p.root,
         isBuiltin: p.isBuiltin,
+        isManager: p.isManager,
+        disabled: !p.isManager && disabledSet.has(p.id),
+        keepAlive: !noKeepAliveSet.has(p.id),
+        runningMode: runningByPlugin.get(p.id) || null,
+        dbStats,
         iconUrl: registerIcon(p.logo),
         features: getAllPluginFeatures(p).map(f => ({
+          id: `plugin:${p.id}:${f.code}`,
           code: f.code,
           label: f.label,
           explain: f.explain,
           commands: f.commands,
-          matchers: (f.matchers || []).map(m => `${m.type}: ${m.label}`)
+          matchers: (f.matchers || []).map(m => `${m.type}: ${m.label}`),
+          pinnedHome: homePinSet.has(`plugin:${p.id}:${f.code}`),
+          pinnedSuper: spPinSet.has(`plugin:${p.id}:${f.code}`)
         })),
         tools: [...new Set([...(p.tools || []), ...(registeredTools.get(p.id) || [])])]
-      }))
+      }
+    })
+
+    const byId = new Map(entries.map(e => [e.id, e]))
+    const superPanelPinItems = usageStore.getSuperPanelPins().map(id => {
+      const e = byId.get(id)
+      return { id, label: e ? (e.pluginName && e.pluginName !== e.label ? `${e.pluginName} · ${e.label}` : e.label) : id, exists: Boolean(e) }
+    })
+
+    return {
+      appVersion: app.getVersion(),
+      platform: process.platform,
+      userDataPath: app.getPath('userData'),
+      nativeInfo: native.info(),
+      prefs: usageStore.getPrefs(),
+      shortcut: shortcutLabel,
+      registeredHotkey,
+      superPanelShortcut: superPanelShortcutLabel,
+      registeredSuperPanelHotkey,
+      appCount: appEntries.length,
+      clipboardCount: history.length,
+      usageCount: Object.keys(usageStore.getUsage()).length,
+      runningPlugins: running,
+      superPanelPins: superPanelPinItems,
+      shortcuts: usageStore.getShortcuts().map(s => ({
+        ...s,
+        active: registeredCustomShortcuts.has(s.id)
+      })),
+      localOpen: usageStore.getLocalOpen(),
+      allCommandTargets,
+      plugins: pluginsState
     }
   })
 
@@ -1759,13 +2353,144 @@ function wireIPC() {
     if (!isManagerSender(event) || !patch || typeof patch !== 'object') return null
     const next = usageStore.updatePrefs(patch)
     if ('theme' in patch) applyThemeEverywhere()
-    if ('hotkey' in patch) registerGlobalHotkey(next.hotkey)
+    if ('hotkey' in patch || 'superPanelHotkey' in patch || 'superPanelEnabled' in patch) {
+      registerGlobalHotkey(next.hotkey)
+    }
     if ('clipboardAutoStart' in patch) {
       recording = Boolean(next.clipboardAutoStart)
       if (!recording) history.length = 0
     }
+    if ('keepPluginsAlive' in patch && next.keepPluginsAlive === false) {
+      clearBackgroundPlugins(false)
+    }
+    rebuildCatalog()
     notifyChange()
-    return { prefs: next, shortcut: shortcutLabel, registeredHotkey }
+    return {
+      prefs: next,
+      shortcut: shortcutLabel,
+      registeredHotkey,
+      superPanelShortcut: superPanelShortcutLabel,
+      registeredSuperPanelHotkey
+    }
+  })
+
+  ipcMain.handle('manager:toggle-plugin-enabled', (event, pluginId, enabled) => {
+    if (!isManagerSender(event) || typeof pluginId !== 'string') return false
+    const target = plugins.find(p => p.id === pluginId)
+    if (!target || target.isManager) return false
+    usageStore.setPluginDisabled(pluginId, !enabled)
+    if (!enabled) killPluginProcess(pluginId)
+    rebuildCatalog()
+    notifyChange()
+    return true
+  })
+
+  ipcMain.handle('manager:toggle-plugin-keepalive', (event, pluginId, keepAlive) => {
+    if (!isManagerSender(event) || typeof pluginId !== 'string') return false
+    usageStore.setPluginNoKeepAlive(pluginId, !keepAlive)
+    if (!keepAlive && backgroundPlugins.has(pluginId)) {
+      const bg = backgroundPlugins.get(pluginId)
+      backgroundPlugins.delete(pluginId)
+      destroyPluginState(bg)
+      rebuildCatalog()
+    }
+    return true
+  })
+
+  ipcMain.handle('manager:kill-plugin', (event, pluginId) => (
+    isManagerSender(event) && typeof pluginId === 'string' ? killPluginProcess(pluginId) : 0
+  ))
+
+  ipcMain.handle('manager:clear-background', (event, includeDetached) => (
+    isManagerSender(event) ? clearBackgroundPlugins(Boolean(includeDetached)) : 0
+  ))
+
+  ipcMain.handle('manager:clear-plugin-data', (event, pluginId) => {
+    if (!isManagerSender(event) || typeof pluginId !== 'string') return false
+    return getPluginDb(pluginId).clearAll()
+  })
+
+  ipcMain.handle('manager:clear-usage', event => {
+    if (!isManagerSender(event)) return false
+    usageStore.clearUsage()
+    notifyChange()
+    return true
+  })
+
+  ipcMain.handle('manager:clear-clipboard', event => {
+    if (!isManagerSender(event)) return false
+    history.length = 0
+    rebuildCatalog()
+    return true
+  })
+
+  ipcMain.handle('manager:toggle-home-pin', (event, id) => {
+    if (!isManagerSender(event) || typeof id !== 'string') return false
+    const pinned = usageStore.togglePinnedId(id)
+    notifyChange()
+    return pinned
+  })
+
+  ipcMain.handle('manager:toggle-superpanel-pin', (event, id) => {
+    if (!isManagerSender(event) || typeof id !== 'string') return false
+    const pinned = usageStore.toggleSuperPanelPin(id)
+    notifyChange()
+    return pinned
+  })
+
+  ipcMain.handle('manager:preview-superpanel', async event => {
+    if (!isManagerSender(event)) return false
+    await showSuperPanel()
+    return true
+  })
+
+  ipcMain.handle('manager:upsert-shortcut', (event, entry) => {
+    if (!isManagerSender(event)) return null
+    const saved = usageStore.upsertShortcut(entry)
+    registerGlobalHotkey(usageStore.getPrefs().hotkey)
+    return saved ? { ...saved, active: registeredCustomShortcuts.has(saved.id) } : null
+  })
+
+  ipcMain.handle('manager:remove-shortcut', (event, id) => {
+    if (!isManagerSender(event) || typeof id !== 'string') return false
+    const ok = usageStore.removeShortcut(id)
+    registerGlobalHotkey(usageStore.getPrefs().hotkey)
+    return ok
+  })
+
+  ipcMain.handle('manager:add-localopen', (event, entry) => {
+    if (!isManagerSender(event) || !entry) return null
+    const added = usageStore.addLocalOpen(entry)
+    rebuildCatalog()
+    notifyChange()
+    return added
+  })
+
+  ipcMain.handle('manager:pick-localopen', async (event, mode) => {
+    if (!isManagerSender(event)) return null
+    dialogOpen = true
+    try {
+      const res = await dialog.showOpenDialog(win, {
+        title: mode === 'directory' ? '选择要加入「本地启动」的文件夹' : '选择要加入「本地启动」的文件或脚本',
+        properties: [mode === 'directory' ? 'openDirectory' : 'openFile']
+      })
+      if (res.canceled || !res.filePaths[0]) return { canceled: true }
+      const target = res.filePaths[0]
+      const added = usageStore.addLocalOpen({ name: path.basename(target), target, isUrl: false })
+      rebuildCatalog()
+      notifyChange()
+      return added
+    } finally {
+      dialogOpen = false
+    }
+  })
+
+  ipcMain.handle('manager:remove-localopen', (event, id) => {
+    if (!isManagerSender(event) || typeof id !== 'string') return false
+    const ok = usageStore.removeLocalOpen(id)
+    rebuildCatalog()
+    notifyChange()
+    return ok
   })
 
   ipcMain.handle('manager:import-file', async event => {
@@ -1958,8 +2683,10 @@ async function start() {
   tray = new Tray(trayIcon)
   tray.setToolTip('Orbit')
   tray.setContextMenu(Menu.buildFromTemplate([
-    { label: `呼出 Orbit (${shortcutLabel || 'Alt Space'})`, click: showWindow },
+    { label: `呼出 Orbit (${shortcutLabel || 'Alt Space'})`, click: () => showWindow() },
+    { label: `呼出超级面板 (${superPanelShortcutLabel || 'Alt Q'})`, click: () => { showSuperPanel().catch(console.warn) } },
     { label: '管理中心 / 设置', click: () => { showWindow(); openManager('settings') } },
+    { label: '清理后台驻留插件 (clear)', click: () => clearBackgroundPlugins(false) },
     {
       label: '刷新应用与插件',
       click: () => {
