@@ -18,7 +18,9 @@ const DEFAULT_PREFS = Object.freeze({
   mcpPort: 33128,
   floatBallEnabled: false,      // uTools 8.0.2 desktop floating ball
   floatBallPos: null,
-  floatBallHiddenUntil: 0       // timestamp for 30-min temporary hide auto-restore
+  floatBallHiddenUntil: 0,      // timestamp for 30-min temporary hide auto-restore
+  autoPasteSeconds: 0,          // 0 = off, 3 / 5 / 10 / -1 (always)
+  launchAtLogin: false
 })
 
 class UsageStore {
@@ -30,6 +32,9 @@ class UsageStore {
       superPanelPins: [],
       disabledPlugins: [],
       noKeepAlivePlugins: [],
+      autoDetachPlugins: [],
+      detachSizes: {},
+      inputHistory: [],
       shortcuts: [],            // [{ id, accelerator, targetId, label, enabled }]
       localOpen: [],            // [{ id, name, target, keywords, isUrl }]
       schedules: [],            // [{ id, name, pluginId, targetId, cron, intervalMinutes, payload, enabled, lastRunAt, lastStatus, runCount }]
@@ -58,6 +63,15 @@ class UsageStore {
         }
         if (Array.isArray(parsed.noKeepAlivePlugins)) {
           this.data.noKeepAlivePlugins = parsed.noKeepAlivePlugins.filter(id => typeof id === 'string')
+        }
+        if (Array.isArray(parsed.autoDetachPlugins)) {
+          this.data.autoDetachPlugins = parsed.autoDetachPlugins.filter(id => typeof id === 'string')
+        }
+        if (parsed.detachSizes && typeof parsed.detachSizes === 'object') {
+          this.data.detachSizes = parsed.detachSizes
+        }
+        if (Array.isArray(parsed.inputHistory)) {
+          this.data.inputHistory = parsed.inputHistory.filter(s => typeof s === 'string' && s.trim()).slice(0, 30)
         }
         if (Array.isArray(parsed.shortcuts)) {
           this.data.shortcuts = parsed.shortcuts.filter(s => (
@@ -197,6 +211,45 @@ class UsageStore {
     this.data.noKeepAlivePlugins = [...set]
     this._save()
     return set.has(pluginId)
+  }
+
+  getAutoDetachPlugins() {
+    return [...this.data.autoDetachPlugins]
+  }
+
+  setPluginAutoDetach(pluginId, enabled) {
+    if (typeof pluginId !== 'string' || !pluginId) return false
+    const set = new Set(this.data.autoDetachPlugins)
+    if (enabled) set.add(pluginId)
+    else set.delete(pluginId)
+    this.data.autoDetachPlugins = [...set]
+    this._save()
+    return set.has(pluginId)
+  }
+
+  getDetachSize(pluginId) {
+    const rec = this.data.detachSizes?.[pluginId]
+    if (!rec || !Number.isFinite(rec.width) || !Number.isFinite(rec.height)) return null
+    return { width: rec.width, height: rec.height, zoom: Number.isFinite(rec.zoom) ? rec.zoom : 1 }
+  }
+
+  setDetachSize(pluginId, patch) {
+    if (typeof pluginId !== 'string' || !pluginId || !patch || typeof patch !== 'object') return
+    const prev = this.data.detachSizes[pluginId] || {}
+    this.data.detachSizes[pluginId] = { ...prev, ...patch }
+    this._save()
+  }
+
+  getInputHistory() {
+    return [...this.data.inputHistory]
+  }
+
+  recordInputHistory(text) {
+    if (typeof text !== 'string') return
+    const clean = text.trim()
+    if (!clean || clean.length > 200) return
+    this.data.inputHistory = [clean, ...this.data.inputHistory.filter(s => s !== clean)].slice(0, 30)
+    this._save()
   }
 
   getShortcuts() {

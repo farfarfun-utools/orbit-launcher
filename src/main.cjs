@@ -40,6 +40,7 @@ const MAX_CLIPBOARD_ITEMS = 80
 const ICON_SCHEME = 'orbit-icon'
 const ROOT = path.join(__dirname, '..')
 const APISDK_PATH = path.join(__dirname, 'apisdk.cjs')
+const TPL_PATH = path.join(__dirname, 'tpl.html')
 const MANAGER_MANIFEST = fs.realpathSync(path.join(ROOT, 'builtin/manager/plugin.json'))
 const CLIPBOARD_MANIFEST = fs.realpathSync(path.join(ROOT, 'builtin/clipboard/plugin.json'))
 const SAMPLE_MANIFEST = fs.realpathSync(path.join(ROOT, 'examples/quick-notes/plugin.json'))
@@ -71,6 +72,9 @@ let entries = []
 let pluginMatchers = []
 let recording = true
 let lastCopy = ''
+let lastCopyTimestamp = 0
+let lastAutoPastedAt = 0
+let lastActiveWindow = { app: '', title: '' }
 let clipboardRevision = 0
 let pollingClipboard = false
 let useNativeClipboard = false
@@ -80,6 +84,7 @@ let positioning = false
 let currentLauncherHeight = INIT_HEIGHT
 let nextChildWinId = 1
 let nextToolCallId = 1
+let nextMainPushReqId = 1
 let iconExtractGeneration = 0
 
 const MAX_BACKGROUND_PLUGINS = 6
@@ -90,6 +95,7 @@ const pluginDbs = new Map()
 const dynamicFeatures = new Map()
 const registeredTools = new Map()
 const pendingToolCalls = new Map()
+const pendingMainPush = new Map()
 const pluginSessions = new Map()
 const webContentsOwners = new Map()
 const backgroundPlugins = new Map()
@@ -236,10 +242,10 @@ function getPluginDb(pluginId) {
 function getPluginSession(pluginId) {
   if (pluginSessions.has(pluginId)) return pluginSessions.get(pluginId)
   const ses = session.fromPartition(`persist:orbit-plugin-${pluginId}`)
-  if (typeof ses.setPreloads === 'function') {
-    ses.setPreloads([APISDK_PATH])
-  } else if (typeof ses.registerPreloadScript === 'function') {
+  if (typeof ses.registerPreloadScript === 'function') {
     ses.registerPreloadScript({ type: 'frame', filePath: APISDK_PATH })
+  } else if (typeof ses.setPreloads === 'function') {
+    ses.setPreloads([APISDK_PATH])
   }
   pluginSessions.set(pluginId, ses)
   return ses
@@ -301,6 +307,7 @@ function sortClipboardHistory() {
 function rememberCopy(text) {
   if (!recording || typeof text !== 'string' || text === lastCopy) return
   lastCopy = text
+  lastCopyTimestamp = Date.now()
   if (!text.trim() || text.length > 100_000) return
   const id = `copy:${createHash('sha256').update(text).digest('hex').slice(0, 24)}`
   const existingIndex = history.findIndex(item => item.id === id)
@@ -435,16 +442,53 @@ function setMainHeight(totalHeight) {
   }
 }
 
+function resolveAutoPastePayload() {
+  const secs = Number(usageStore?.getPrefs().autoPasteSeconds || 0)
+  if (!secs || (secs > 0 && Date.now() - lastCopyTimestamp > secs * 1000)) return null
+  if (secs > 0 && lastCopyTimestamp <= lastAutoPastedAt) return null
+  const files = readClipboardFiles()
+  if (files.length) {
+    lastAutoPastedAt = lastCopyTimestamp || Date.now()
+    return { attachment: { type: 'files', data: files } }
+  }
+  const img = clipboard.readImage()
+  if (img && !img.isEmpty()) {
+    lastAutoPastedAt = lastCopyTimestamp || Date.now()
+    return { attachment: { type: 'img', data: img.toDataURL() } }
+  }
+  const text = clipboard.readText()
+  if (text && text.trim()) {
+    lastAutoPastedAt = lastCopyTimestamp || Date.now()
+    if (text.includes('\n') || text.length > 120) return { attachment: { type: 'text', data: text } }
+    return { prefill: text.trim() }
+  }
+  return null
+}
+
 function showWindow(extra = {}) {
   if (!win || win.isDestroyed()) return
-  if (!win.isVisible()) positionWindow()
+  const wasHidden = !win.isVisible()
+  if (wasHidden) {
+    if (native.available) {
+      const aw = native.getActiveWindowInfo()
+      if (aw && (aw.app || aw.title) && !/orbit/i.test(aw.app || '')) {
+        lastActiveWindow = aw
+      }
+    }
+    positionWindow()
+  }
+  let showExtra = { ...extra }
+  if (wasHidden && !active && !showExtra.prefill && !showExtra.attachment) {
+    const auto = resolveAutoPastePayload()
+    if (auto) showExtra = { ...showExtra, ...auto }
+  }
   win.show()
   win.focus()
   if (active && !active.focus && !active.view.webContents.isDestroyed()) {
     active.view.webContents.focus()
   }
   const placeholder = usageStore?.getPrefs().placeholder || 'Hi, Orbit'
-  win.webContents.send('orbit:show', { dark: isDarkMode(), acrylic: isAcrylicActive(), shortcut: shortcutLabel, placeholder, ...extra })
+  win.webContents.send('orbit:show', { dark: isDarkMode(), acrylic: isAcrylicActive(), shortcut: shortcutLabel, placeholder, ...showExtra })
 }
 
 function toggleWindow() {
@@ -610,6 +654,8 @@ function rebuildCatalog() {
           exclude: matcher.exclude || null,
           fileType: matcher.fileType || 'all',
           extensions: matcher.extensions || [],
+          app: matcher.app || [],
+          title: matcher.title || null,
           minLength: matcher.minLength ?? 1,
           maxLength: matcher.maxLength ?? 100_000,
           iconUrl,
@@ -650,6 +696,22 @@ function rebuildCatalog() {
       label: '切换桌面悬浮球',
       hint: usageStore?.getPrefs().floatBallEnabled ? '当前已开启悬浮球 · 回车关闭' : '在桌面显示 uTools 8.0 风格悬浮球（支持隐藏 30 分钟自动恢复）',
       keywords: ['floatball', 'ball', 'topdot', '悬浮球', '桌面悬浮球']
+    },
+    {
+      id: 'native:screenshot',
+      type: 'action',
+      icon: 'capture',
+      label: '区域截图',
+      hint: '交互框选屏幕区域，自动复制到剪贴板并附着到搜索框',
+      keywords: ['screenshot', 'capture', 'jt', '截图', '区域截图', '截屏']
+    },
+    {
+      id: 'native:colorpick',
+      type: 'action',
+      icon: 'colorpick',
+      label: '屏幕取色',
+      hint: '9×9 像素放大镜实时拾取屏幕颜色并复制 HEX 色值',
+      keywords: ['color', 'colorpick', 'picker', 'qs', '取色', '拾色器']
     },
     {
       id: 'action:import-file',
@@ -801,11 +863,16 @@ function searchEntries(rawQuery = '', attachment = null) {
     matchers: pluginMatchers,
     query: trimmed,
     attachment,
+    activeWindow: lastActiveWindow,
     filter: 'all',
     usage,
     urlCheck: webURL,
     bareUrlCheck: bareDomainURL
   }).slice(0, 64)
+
+  if (trimmed && !attachment) {
+    dispatchMainPushForQuery(trimmed)
+  }
 
   const best = []
   const recommended = []
@@ -843,7 +910,7 @@ function searchEntries(rawQuery = '', attachment = null) {
     const serialized = serializeItem(item, pinnedSet)
     if (item.type === 'calc' || item.type === 'url') {
       rows.push(serialized)
-    } else if (item.matchType === 'regex' || item.matchType === 'over' || item.matchType === 'files' || item.matchType === 'img') {
+    } else if (item.matchType === 'regex' || item.matchType === 'over' || item.matchType === 'files' || item.matchType === 'img' || item.matchType === 'window') {
       recommended.push(serialized)
     } else {
       best.push(serialized)
@@ -1010,15 +1077,144 @@ function closePlugin(isKill = false) {
   }
 }
 
-async function openPlugin(plugin, feature, enterType = 'text', enterPayload = null) {
-  closePlugin(false)
+function resolvePluginEntryUrl(plugin) {
+  if (plugin.devMain) return plugin.devMain
+  if (plugin.main) return pathToFileURL(plugin.main).href
+  if (plugin.isTemplate) return pathToFileURL(TPL_PATH).href
+  return 'about:blank'
+}
 
+function forwardPluginKeyEvent(wc, code, modifiers = []) {
+  if (!wc || wc.isDestroyed() || typeof code !== 'string') return
+  const keyMap = {
+    ArrowUp: 'Up',
+    ArrowDown: 'Down',
+    ArrowLeft: 'Left',
+    ArrowRight: 'Right',
+    Enter: 'Return',
+    NumpadEnter: 'Return',
+    Tab: 'Tab',
+    PageUp: 'PageUp',
+    PageDown: 'PageDown',
+    Escape: 'Escape'
+  }
+  const keyCode = keyMap[code] || code
+  try {
+    wc.sendInputEvent({ type: 'keyDown', keyCode, modifiers })
+    wc.sendInputEvent({ type: 'keyUp', keyCode, modifiers })
+  } catch { /* ignore */ }
+}
+
+async function ensureBackgroundPluginForMainPush(plugin) {
+  if (active?.plugin.id === plugin.id && !active.view.webContents.isDestroyed()) {
+    return active.view.webContents
+  }
+  const existing = backgroundPlugins.get(plugin.id)
+  if (existing && !existing.view.webContents.isDestroyed()) {
+    return existing.view.webContents
+  }
+  const ses = getPluginSession(plugin.id)
+  const view = new WebContentsView({
+    webPreferences: {
+      session: ses,
+      nodeIntegration: false,
+      sandbox: false,
+      contextIsolation: false,
+      nodeIntegrationInWorker: false,
+      nodeIntegrationInSubFrames: false,
+      webSecurity: false,
+      spellcheck: false
+    }
+  })
+  const state = {
+    type: 'background',
+    view,
+    plugin,
+    feature: plugin.features[0],
+    label: plugin.name,
+    pluginName: plugin.name,
+    iconUrl: registerIcon(plugin.logo),
+    placeholder: null,
+    focus: false,
+    lastUsedAt: Date.now()
+  }
+  backgroundPlugins.set(plugin.id, state)
+  webContentsOwners.set(view.webContents.id, state)
+  await view.webContents.loadURL(resolvePluginEntryUrl(plugin))
+  view.webContents.send('orbit:plugin-ready')
+  return view.webContents
+}
+
+function dispatchMainPushForQuery(query) {
+  const disabledSet = new Set(usageStore ? usageStore.getDisabledPlugins() : [])
+  const lowerQ = query.toLowerCase()
+  for (const plugin of plugins) {
+    if (plugin.isManager || disabledSet.has(plugin.id)) continue
+    for (const feature of getAllPluginFeatures(plugin)) {
+      if (!feature.mainPush) continue
+      let matched = feature.commands.some(c => c.toLowerCase().startsWith(lowerQ) || lowerQ.startsWith(c.toLowerCase()))
+      let matchType = 'text'
+      if (!matched) {
+        for (const m of feature.matchers || []) {
+          if (m.type === 'over' && query.length >= m.minLength && query.length <= m.maxLength) {
+            matched = true; matchType = 'over'; break
+          }
+          if (m.type === 'regex' && m.match && query.length >= m.minLength && query.length <= m.maxLength) {
+            try {
+              const last = m.match.lastIndexOf('/')
+              const re = new RegExp(m.match.slice(1, last), m.match.slice(last + 1))
+              if (re.test(query)) { matched = true; matchType = 'regex'; break }
+            } catch { /* ignore */ }
+          }
+        }
+      }
+      if (!matched) continue
+      const reqId = `mp:${nextMainPushReqId++}`
+      const action = { code: feature.code, type: matchType, payload: query, option: {} }
+      pendingMainPush.set(reqId, {
+        key: `${plugin.id}:${feature.code}`,
+        pluginId: plugin.id,
+        pluginName: plugin.name,
+        iconUrl: registerIcon(feature.icon || plugin.logo),
+        code: feature.code,
+        query,
+        action
+      })
+      ensureBackgroundPluginForMainPush(plugin)
+        .then(wc => {
+          if (!wc.isDestroyed()) wc.send('orbit:main-push', reqId, action)
+        })
+        .catch(() => pendingMainPush.delete(reqId))
+    }
+  }
+}
+
+async function openPlugin(plugin, feature, enterType = 'text', enterPayload = null) {
   const iconUrl = registerIcon(feature.icon || plugin.logo)
   const initialPluginHeight = plugin.height || DEFAULT_PLUGIN_HEIGHT
   const payload = enterPayload !== null ? enterPayload : (feature.commands[0] || '')
+  const autoDetachSet = new Set(usageStore ? usageStore.getAutoDetachPlugins() : [])
+  const shouldAutoDetach = !plugin.isManager && !feature.mainHide && autoDetachSet.has(plugin.id)
 
-  // Instant re-entry if plugin is warm in background cache
-  const cached = backgroundPlugins.get(plugin.id)
+  // Headless mainHide feature: run invisibly in background without expanding main launcher
+  if (feature.mainHide) {
+    const wc = await ensureBackgroundPluginForMainPush(plugin)
+    if (!wc.isDestroyed()) {
+      wc.send('orbit:plugin-enter', {
+        code: feature.code,
+        type: enterType,
+        payload,
+        option: {}
+      })
+    }
+    if (win && !win.isDestroyed()) win.hide()
+    return
+  }
+
+  closePlugin(false)
+
+  // Instant re-entry if plugin is warm in background cache (only when single-instance)
+  const cached = plugin.single !== false ? backgroundPlugins.get(plugin.id) : null
   if (cached && cached.view && !cached.view.webContents.isDestroyed()) {
     backgroundPlugins.delete(plugin.id)
     cached.type = 'main'
@@ -1048,6 +1244,7 @@ async function openPlugin(plugin, feature, enterType = 'text', enterPayload = nu
     })
     if (!cached.focus) cached.view.webContents.focus()
     rebuildCatalog()
+    if (shouldAutoDetach) setImmediate(() => detachActivePlugin())
     return
   }
 
@@ -1116,13 +1313,12 @@ async function openPlugin(plugin, feature, enterType = 'text', enterPayload = nu
       option: {}
     })
     if (!state.focus) wc.focus()
+    if (shouldAutoDetach && active === state) {
+      setImmediate(() => detachActivePlugin())
+    }
   })
 
-  if (plugin.main) {
-    await wc.loadURL(pathToFileURL(plugin.main).href)
-  } else {
-    await wc.loadURL('about:blank')
-  }
+  await wc.loadURL(resolvePluginEntryUrl(plugin))
 }
 
 function ensureSuperPanelWindow() {
@@ -1691,24 +1887,155 @@ async function runUBrowserQueue({ options = {}, queue = [] }) {
   }
 }
 
-async function pickScreenColorHex() {
+async function captureActiveDisplayThumbnail() {
   const pt = screen.getCursorScreenPoint()
   const display = screen.getDisplayNearestPoint(pt)
+  const scale = display.scaleFactor || 1
   const sources = await desktopCapturer.getSources({
     types: ['screen'],
-    thumbnailSize: { width: display.bounds.width, height: display.bounds.height }
+    thumbnailSize: {
+      width: Math.round(display.bounds.width * scale),
+      height: Math.round(display.bounds.height * scale)
+    }
   })
   const src = sources.find(s => String(s.display_id) === String(display.id)) || sources[0]
-  if (!src?.thumbnail || src.thumbnail.isEmpty()) return ''
-  const size = src.thumbnail.getSize()
-  const relX = Math.max(0, Math.min(size.width - 1, Math.round((pt.x - display.bounds.x) * (size.width / Math.max(1, display.bounds.width)))))
-  const relY = Math.max(0, Math.min(size.height - 1, Math.round((pt.y - display.bounds.y) * (size.height / Math.max(1, display.bounds.height)))))
-  const bmp = src.thumbnail.crop({ x: relX, y: relY, width: 1, height: 1 }).toBitmap()
-  if (!bmp || bmp.length < 3) return ''
-  const b = bmp[0]
-  const g = bmp[1]
-  const r = bmp[2]
-  return `#${[r, g, b].map(v => v.toString(16).padStart(2, '0')).join('').toUpperCase()}`
+  return { display, thumbnail: src?.thumbnail || null }
+}
+
+async function interactiveScreenCapture() {
+  const wasVisible = Boolean(win && !win.isDestroyed() && win.isVisible())
+  if (wasVisible) win.hide()
+  await new Promise(r => setTimeout(r, 120))
+
+  const { display, thumbnail } = await captureActiveDisplayThumbnail()
+  if (!thumbnail || thumbnail.isEmpty()) return null
+
+  return await new Promise(resolve => {
+    let settled = false
+    const finish = result => {
+      if (settled) return
+      settled = true
+      ipcMain.removeListener('capture:commit', onCommit)
+      ipcMain.removeListener('capture:cancel', onCancel)
+      if (!overlay.isDestroyed()) overlay.close()
+      resolve(result)
+    }
+
+    const overlay = new BrowserWindow({
+      x: display.bounds.x,
+      y: display.bounds.y,
+      width: display.bounds.width,
+      height: display.bounds.height,
+      frame: false,
+      transparent: false,
+      resizable: false,
+      movable: false,
+      alwaysOnTop: true,
+      skipTaskbar: true,
+      fullscreenable: false,
+      show: false,
+      webPreferences: {
+        preload: path.join(__dirname, 'capture-preload.cjs'),
+        contextIsolation: true,
+        sandbox: true
+      }
+    })
+
+    const onCommit = (event, rect) => {
+      if (event.sender !== overlay.webContents || !rect) return
+      const imgSize = thumbnail.getSize()
+      const sx = imgSize.width / Math.max(1, rect.viewWidth || display.bounds.width)
+      const sy = imgSize.height / Math.max(1, rect.viewHeight || display.bounds.height)
+      const cx = Math.max(0, Math.min(imgSize.width - 1, Math.round(rect.x * sx)))
+      const cy = Math.max(0, Math.min(imgSize.height - 1, Math.round(rect.y * sy)))
+      const cw = Math.max(1, Math.min(imgSize.width - cx, Math.round(rect.width * sx)))
+      const ch = Math.max(1, Math.min(imgSize.height - cy, Math.round(rect.height * sy)))
+      const cropped = thumbnail.crop({ x: cx, y: cy, width: cw, height: ch })
+      clipboard.writeImage(cropped)
+      lastCopyTimestamp = Date.now()
+      finish(cropped.toDataURL())
+    }
+
+    const onCancel = event => {
+      if (event.sender !== overlay.webContents) return
+      finish(null)
+    }
+
+    ipcMain.on('capture:commit', onCommit)
+    ipcMain.on('capture:cancel', onCancel)
+    overlay.on('closed', () => finish(null))
+    overlay.webContents.once('did-finish-load', () => {
+      overlay.webContents.send('capture:init', { dataUrl: thumbnail.toDataURL() })
+      overlay.show()
+      overlay.focus()
+    })
+    overlay.loadFile(path.join(__dirname, 'capture.html')).catch(() => finish(null))
+  })
+}
+
+async function interactiveScreenColorPick() {
+  const wasVisible = Boolean(win && !win.isDestroyed() && win.isVisible())
+  if (wasVisible) win.hide()
+  await new Promise(r => setTimeout(r, 120))
+
+  const { display, thumbnail } = await captureActiveDisplayThumbnail()
+  if (!thumbnail || thumbnail.isEmpty()) return ''
+
+  return await new Promise(resolve => {
+    let settled = false
+    const finish = hex => {
+      if (settled) return
+      settled = true
+      ipcMain.removeListener('colorpick:commit', onCommit)
+      ipcMain.removeListener('colorpick:cancel', onCancel)
+      if (!overlay.isDestroyed()) overlay.close()
+      resolve(hex || '')
+    }
+
+    const overlay = new BrowserWindow({
+      x: display.bounds.x,
+      y: display.bounds.y,
+      width: display.bounds.width,
+      height: display.bounds.height,
+      frame: false,
+      transparent: false,
+      resizable: false,
+      movable: false,
+      alwaysOnTop: true,
+      skipTaskbar: true,
+      fullscreenable: false,
+      show: false,
+      webPreferences: {
+        preload: path.join(__dirname, 'colorpick-preload.cjs'),
+        contextIsolation: true,
+        sandbox: true
+      }
+    })
+
+    const onCommit = (event, hex) => {
+      if (event.sender !== overlay.webContents) return
+      if (typeof hex === 'string' && hex) writeClipboard(hex)
+      finish(hex || '')
+    }
+    const onCancel = event => {
+      if (event.sender !== overlay.webContents) return
+      finish('')
+    }
+
+    ipcMain.on('colorpick:commit', onCommit)
+    ipcMain.on('colorpick:cancel', onCancel)
+    overlay.on('closed', () => finish(''))
+    overlay.webContents.once('did-finish-load', () => {
+      overlay.webContents.send('colorpick:init', { dataUrl: thumbnail.toDataURL() })
+      overlay.show()
+      overlay.focus()
+    })
+    overlay.loadFile(path.join(__dirname, 'colorpick.html')).catch(() => finish(''))
+  })
+}
+
+async function pickScreenColorHex() {
+  return await interactiveScreenColorPick()
 }
 
 function findFFmpegBinary() {
@@ -1728,8 +2055,9 @@ function detachActivePlugin() {
 
   const mainBounds = win.getBounds()
   const [contentW, contentH] = win.getContentSize()
-  const detachW = Math.max(INIT_WIDTH, contentW)
-  const detachH = Math.max(460, contentH)
+  const savedSize = usageStore ? usageStore.getDetachSize(state.plugin.id) : null
+  const detachW = savedSize ? Math.max(420, savedSize.width) : Math.max(INIT_WIDTH, contentW)
+  const detachH = savedSize ? Math.max(280, savedSize.height) : Math.max(460, contentH)
 
   try {
     win.contentView.removeChildView(state.view)
@@ -1763,13 +2091,24 @@ function detachActivePlugin() {
   state.detachWin = detachWin
   detachedWindows.set(detachWin.id, state)
 
+  let saveSizeTimer = null
   const layoutView = () => {
     if (detachWin.isDestroyed() || state.view.webContents.isDestroyed()) return
     const [w, h] = detachWin.getContentSize()
     state.view.setBounds({ x: 0, y: INIT_HEIGHT, width: w, height: Math.max(0, h - INIT_HEIGHT) })
+    clearTimeout(saveSizeTimer)
+    saveSizeTimer = setTimeout(() => {
+      if (!detachWin.isDestroyed() && !detachWin.isMaximized()) {
+        const [ow, oh] = detachWin.getSize()
+        usageStore?.setDetachSize(state.plugin.id, { width: ow, height: oh })
+      }
+    }, 250)
   }
 
   detachWin.contentView.addChildView(state.view)
+  if (savedSize?.zoom && savedSize.zoom !== 1 && !state.view.webContents.isDestroyed()) {
+    state.view.webContents.setZoomFactor(savedSize.zoom)
+  }
   layoutView()
   detachWin.on('resize', layoutView)
 
@@ -2391,6 +2730,35 @@ function wireIPC() {
       }
       return
     }
+    if (method === 'pushMain' && Array.isArray(payload)) {
+      const [reqId, res] = payload
+      const meta = pendingMainPush.get(reqId)
+      if (meta) {
+        pendingMainPush.delete(reqId)
+        const items = Array.isArray(res?.data) ? res.data : Array.isArray(res) ? res : []
+        if (win && !win.isDestroyed()) {
+          win.webContents.send('orbit:main-push-result', {
+            key: meta.key,
+            pluginId: meta.pluginId,
+            pluginName: meta.pluginName,
+            iconUrl: meta.iconUrl,
+            code: meta.code,
+            query: meta.query,
+            action: meta.action,
+            items: items.slice(0, 6)
+          })
+        }
+      }
+      return
+    }
+    if (method === 'pushMainEnter' && payload && typeof payload === 'object') {
+      const plugin = owner.plugin
+      const feat = getAllPluginFeatures(plugin).find(f => f.code === payload.code) || plugin.features[0]
+      if (feat) {
+        setImmediate(() => openPlugin(plugin, feat, payload.type || 'text', payload.payload ?? ''))
+      }
+      return
+    }
     if (method === 'hideMainWindow' && payload === false) {
       if (win && !win.isDestroyed()) win.hide()
       return
@@ -2414,10 +2782,8 @@ function wireIPC() {
         return true
       case 'desktopCaptureSources':
         return desktopCapturer.getSources(payload || { types: ['screen', 'window'] })
-      case 'screenCapture': {
-        const sources = await desktopCapturer.getSources({ types: ['screen'], thumbnailSize: { width: 1920, height: 1080 } })
-        return sources[0]?.thumbnail?.toDataURL() || null
-      }
+      case 'screenCapture':
+        return await interactiveScreenCapture()
       case 'captureDisplay': {
         const sources = await desktopCapturer.getSources({ types: ['screen'], thumbnailSize: { width: 1920, height: 1080 } })
         const matched = payload ? sources.find(s => String(s.display_id) === String(payload)) : sources[0]
@@ -2661,9 +3027,30 @@ function wireIPC() {
       active.view.webContents.send('orbit:subinput-change', text.slice(0, 4096))
     }
   })
+  ipcMain.on('orbit:plugin-key', (event, payload) => {
+    if (fromLauncher(event) && active && !active.view.webContents.isDestroyed()) {
+      forwardPluginKeyEvent(active.view.webContents, payload?.code, payload?.modifiers)
+    }
+  })
+  ipcMain.handle('orbit:input-history', event => (
+    fromLauncher(event) && usageStore ? usageStore.getInputHistory() : []
+  ))
+  ipcMain.handle('orbit:main-push-select', async (event, mp) => {
+    if (!fromLauncher(event) || !mp?.pluginId) return false
+    const plugin = plugins.find(p => p.id === mp.pluginId)
+    if (!plugin) return false
+    const wc = await ensureBackgroundPluginForMainPush(plugin)
+    if (!wc.isDestroyed()) {
+      wc.send('orbit:main-push-select', mp.action, mp.selectData)
+    }
+    return true
+  })
 
   ipcMain.handle('orbit:execute', async (event, id, payload) => {
     if (!fromLauncher(event)) return null
+    if (typeof payload === 'string' && payload.trim() && !id.startsWith('native:')) {
+      usageStore?.recordInputHistory(payload)
+    }
 
     if (id === 'calc') {
       const value = typeof payload === 'string' ? payload : ''
@@ -2703,6 +3090,26 @@ function wireIPC() {
       rebuildCatalog()
       notifyChange()
       return { message: next ? '已开启桌面悬浮球' : '已关闭桌面悬浮球' }
+    }
+
+    if (id === 'native:screenshot') {
+      const dataUrl = await interactiveScreenCapture()
+      if (dataUrl) {
+        showWindow({ attachment: { type: 'img', data: dataUrl } })
+      }
+      return null
+    }
+
+    if (id === 'native:colorpick') {
+      const hex = await interactiveScreenColorPick()
+      if (hex) {
+        if (Notification.isSupported()) {
+          new Notification({ title: 'Orbit 屏幕取色', body: `已复制颜色：${hex}` }).show()
+        }
+        showWindow()
+        return { message: `已拾取并复制颜色：${hex}` }
+      }
+      return null
     }
 
     if (id === 'native:clear-clipboard') {
@@ -2989,12 +3396,27 @@ function wireIPC() {
       st.view.webContents.send('orbit:subinput-change', String(text ?? '').slice(0, 4096))
     }
   })
+  ipcMain.on('detach:plugin-key', (event, payload) => {
+    const st = findDetached(event)
+    if (st && !st.view.webContents.isDestroyed()) {
+      forwardPluginKeyEvent(st.view.webContents, payload?.code, payload?.modifiers)
+    }
+  })
+  ipcMain.on('detach:zoom', (event, delta) => {
+    const st = findDetached(event)
+    if (!st || st.view.webContents.isDestroyed()) return
+    const cur = st.view.webContents.getZoomFactor()
+    const next = delta === 0 ? 1 : Math.max(0.5, Math.min(2.5, Math.round((cur + Number(delta || 0)) * 10) / 10))
+    st.view.webContents.setZoomFactor(next)
+    usageStore?.setDetachSize(st.plugin.id, { zoom: next })
+  })
 
   // Built-in Management Center privileged IPCs (strictly scoped to manager plugin)
   ipcMain.handle('manager:state', event => {
     if (!isManagerSender(event)) return null
     const disabledSet = new Set(usageStore.getDisabledPlugins())
     const noKeepAliveSet = new Set(usageStore.getNoKeepAlivePlugins())
+    const autoDetachSet = new Set(usageStore.getAutoDetachPlugins())
     const spPinSet = new Set(usageStore.getSuperPanelPins())
     const homePinSet = new Set(usageStore.getPinnedIds())
     const running = getRunningPluginSummary()
@@ -3025,6 +3447,8 @@ function wireIPC() {
         isManager: p.isManager,
         disabled: !p.isManager && disabledSet.has(p.id),
         keepAlive: !noKeepAliveSet.has(p.id),
+        autoDetach: !p.isManager && autoDetachSet.has(p.id),
+        isTemplate: Boolean(p.isTemplate),
         runningMode: runningByPlugin.get(p.id) || null,
         dbStats,
         iconUrl: registerIcon(p.logo),
@@ -3094,6 +3518,11 @@ function wireIPC() {
     if ('floatBallEnabled' in patch || 'floatBallHiddenUntil' in patch) {
       syncFloatBall()
     }
+    if ('launchAtLogin' in patch && (process.platform === 'darwin' || process.platform === 'win32')) {
+      try {
+        app.setLoginItemSettings({ openAtLogin: Boolean(next.launchAtLogin) })
+      } catch { /* ignore in unsigned dev environments */ }
+    }
     let mcpStatus = mcpServer ? mcpServer.getStatus() : null
     if ('mcpEnabled' in patch || 'mcpPort' in patch) {
       mcpStatus = await syncMcpServer()
@@ -3162,6 +3591,11 @@ function wireIPC() {
       rebuildCatalog()
     }
     return true
+  })
+
+  ipcMain.handle('manager:toggle-plugin-autodetach', (event, pluginId, enabled) => {
+    if (!isManagerSender(event) || typeof pluginId !== 'string') return false
+    return usageStore.setPluginAutoDetach(pluginId, Boolean(enabled))
   })
 
   ipcMain.handle('manager:kill-plugin', (event, pluginId) => (
@@ -3342,6 +3776,7 @@ function wireIPC() {
     if (!isClipboardSender(event) || typeof text !== 'string') return false
     writeClipboard(text)
     if (win && !win.isDestroyed()) win.hide()
+    scheduleNativePaste()
     return true
   })
   ipcMain.handle('clipboard:pin', (event, id) => {

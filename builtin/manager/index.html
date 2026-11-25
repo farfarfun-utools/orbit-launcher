@@ -386,6 +386,26 @@
           </div>
           <div class="setting-row">
             <div>
+              <div class="setting-title">自动粘贴最近复制内容到搜索框</div>
+              <div class="setting-sub">复制文本/图片/文件后在设定时间内呼出 Orbit，自动填入并触发匹配插件</div>
+            </div>
+            <select id="pref-autopaste">
+              <option value="0">关闭</option>
+              <option value="3">3 秒内</option>
+              <option value="5">5 秒内</option>
+              <option value="10">10 秒内</option>
+              <option value="-1">总是自动粘贴</option>
+            </select>
+          </div>
+          <div class="setting-row">
+            <div>
+              <div class="setting-title">开机自动启动</div>
+              <div class="setting-sub">登录系统后自动在后台启动 Orbit（macOS / Windows）</div>
+            </div>
+            <input id="pref-login" type="checkbox">
+          </div>
+          <div class="setting-row">
+            <div>
               <div class="setting-title">插件退出后后台驻留保活</div>
               <div class="setting-sub">按 Esc 退出插件时保持后台缓存实现秒开，随时可输入 clear 一键清理释放内存</div>
             </div>
@@ -554,6 +574,20 @@
           }
           kaLabel.append(kaBox, document.createTextNode('保活'))
           actions.append(kaLabel)
+
+          const adLabel = document.createElement('label')
+          adLabel.className = 'inline-switch'
+          adLabel.title = '打开此插件时自动分离为独立窗口'
+          const adBox = document.createElement('input')
+          adBox.type = 'checkbox'
+          adBox.checked = Boolean(p.autoDetach)
+          adBox.onchange = async () => {
+            await window.orbitManager.togglePluginAutoDetach(p.id, adBox.checked)
+            flash(`${adBox.checked ? '已开启' : '已关闭'}「${p.name}」自动分离窗口`)
+            await refresh()
+          }
+          adLabel.append(adBox, document.createTextNode('自动分离'))
+          actions.append(adLabel)
         }
 
         if (p.runningMode === 'background' || p.runningMode === 'detach') {
@@ -829,6 +863,8 @@
         ? `当前已临时隐藏，约 ${remMin} 分钟后自动恢复显示`
         : '在桌面显示可拖拽悬浮球，支持拖拽文件与隐藏 30 分钟后自动恢复'
       document.getElementById('pref-keepalive').checked = state.prefs.keepPluginsAlive !== false
+      document.getElementById('pref-autopaste').value = String(state.prefs.autoPasteSeconds ?? 0)
+      document.getElementById('pref-login').checked = Boolean(state.prefs.launchAtLogin)
       document.getElementById('pref-blur').checked = state.prefs.hideOnBlur !== false
       document.getElementById('pref-clip').checked = state.prefs.clipboardAutoStart !== false
       const ni = state.nativeInfo || {}
@@ -1153,6 +1189,14 @@
       await window.orbitManager.updatePrefs({ keepPluginsAlive: e.target.checked })
       flash(e.target.checked ? '已开启插件后台驻留保活' : '已关闭后台保活并清理后台插件')
       await refresh()
+    })
+    document.getElementById('pref-autopaste').addEventListener('change', async e => {
+      await window.orbitManager.updatePrefs({ autoPasteSeconds: Number(e.target.value) })
+      flash('已更新自动粘贴设置')
+    })
+    document.getElementById('pref-login').addEventListener('change', async e => {
+      await window.orbitManager.updatePrefs({ launchAtLogin: e.target.checked })
+      flash(e.target.checked ? '已开启开机自动启动' : '已关闭开机自动启动')
     })
     document.getElementById('pref-blur').addEventListener('change', async e => {
       await window.orbitManager.updatePrefs({ hideOnBlur: e.target.checked })

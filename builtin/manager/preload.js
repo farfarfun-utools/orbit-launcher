@@ -12,6 +12,7 @@ window.orbitManager = {
   openFolder: folder => ipcRenderer.invoke('manager:open-folder', folder),
   togglePluginEnabled: (pluginId, enabled) => ipcRenderer.invoke('manager:toggle-plugin-enabled', pluginId, enabled),
   togglePluginKeepAlive: (pluginId, keepAlive) => ipcRenderer.invoke('manager:toggle-plugin-keepalive', pluginId, keepAlive),
+  togglePluginAutoDetach: (pluginId, enabled) => ipcRenderer.invoke('manager:toggle-plugin-autodetach', pluginId, enabled),
   killPlugin: pluginId => ipcRenderer.invoke('manager:kill-plugin', pluginId),
   clearBackground: includeDetached => ipcRenderer.invoke('manager:clear-background', includeDetached),
   clearPluginData: pluginId => ipcRenderer.invoke('manager:clear-plugin-data', pluginId),

@@ -29,7 +29,9 @@ const SVG_ICONS = {
   plugin: 'data:image/svg+xml,' + encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 32 32"><rect width="32" height="32" rx="8" fill="#7c3aed"/><polygon points="16,7.5 24,16 16,24.5 8,16" fill="none" stroke="#fff" stroke-width="2.2"/></svg>'),
   clear: 'data:image/svg+xml,' + encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 32 32"><rect width="32" height="32" rx="8" fill="#ef4444"/><path d="M10 12h12M12 12l1 11h6l1-11M14 9h4" fill="none" stroke="#fff" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"/></svg>'),
   super: 'data:image/svg+xml,' + encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 32 32"><rect width="32" height="32" rx="8" fill="#f59e0b"/><path d="M17.5 7L10 17h6l-1.5 8L22 15h-6l1.5-8z" fill="#fff"/></svg>'),
-  localopen: 'data:image/svg+xml,' + encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 32 32"><rect width="32" height="32" rx="8" fill="#10b981"/><path d="M9 12.5A1.5 1.5 0 0 1 10.5 11h4l2 2h5a1.5 1.5 0 0 1 1.5 1.5v6A1.5 1.5 0 0 1 21.5 22h-11A1.5 1.5 0 0 1 9 20.5z" fill="#fff"/></svg>')
+  localopen: 'data:image/svg+xml,' + encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 32 32"><rect width="32" height="32" rx="8" fill="#10b981"/><path d="M9 12.5A1.5 1.5 0 0 1 10.5 11h4l2 2h5a1.5 1.5 0 0 1 1.5 1.5v6A1.5 1.5 0 0 1 21.5 22h-11A1.5 1.5 0 0 1 9 20.5z" fill="#fff"/></svg>'),
+  capture: 'data:image/svg+xml,' + encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 32 32"><rect width="32" height="32" rx="8" fill="#0ea5e9"/><path d="M10 13V10h3M19 10h3v3M22 19v3h-3M13 22h-3v-3" fill="none" stroke="#fff" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/><circle cx="16" cy="16" r="2.5" fill="#fff"/></svg>'),
+  colorpick: 'data:image/svg+xml,' + encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 32 32"><rect width="32" height="32" rx="8" fill="#ec4899"/><path d="M21 11l-7.5 7.5-3.5 1 1-3.5L18.5 8.5a1.8 1.8 0 0 1 2.5 2.5z" fill="#fff"/></svg>')
 }
 const GLYPHS = {
   app: '▦',
@@ -55,6 +57,10 @@ let busy = false
 let refreshSeq = 0
 let toastTimer = null
 let expandedGroups = new Set()
+let inputHistory = []
+let historyCursor = -1
+let lastBaseSections = []
+let mainPushGroups = new Map()
 
 function setTheme(dark, acrylic) {
   document.documentElement.dataset.theme = dark ? 'dark' : 'light'
@@ -338,18 +344,22 @@ async function load() {
   }
 
   if (res.mode === 'home') {
+    mainPushGroups.clear()
     const sections = []
     if (res.pinned?.length) sections.push({ key: 'pinned', title: '固定', kind: 'grid', maxRows: 2, items: res.pinned })
     if (res.recent?.length) sections.push({ key: 'recent', title: '最近使用', kind: 'grid', maxRows: 2, items: res.recent })
     if (res.plugins?.length) sections.push({ key: 'plugins', title: '插件应用', kind: 'grid', maxRows: 2, items: res.plugins })
+    lastBaseSections = sections
     renderSections(sections, '')
     return
   }
 
+  mainPushGroups.clear()
   const sections = []
   if (res.rows?.length) sections.push({ key: 'rows', title: '', kind: 'rows', items: res.rows })
   if (res.best?.length) sections.push({ key: 'best', title: '最佳搜索结果', kind: 'grid', maxRows: 2, items: res.best })
   if (res.recommended?.length) sections.push({ key: 'rec', title: '匹配推荐', kind: 'grid', maxRows: 2, items: res.recommended })
+  lastBaseSections = sections
   renderSections(sections, sections.length ? '' : '没有匹配的结果')
 }
 
@@ -357,6 +367,10 @@ async function executeItem(item) {
   if (!item || busy) return
   busy = true
   try {
+    if (item.type === 'mainpush') {
+      await window.orbit.selectMainPush(item.mainPush)
+      return
+    }
     const payload = item.payload !== undefined
       ? item.payload
       : item.value !== undefined
@@ -406,12 +420,34 @@ function moveVertical(direction) {
 }
 
 queryInput.addEventListener('input', () => {
+  historyCursor = -1
   expandedGroups.clear()
   load()
 })
 
-queryInput.addEventListener('keydown', event => {
+queryInput.addEventListener('keydown', async event => {
   if (event.isComposing) return
+  if ((event.ctrlKey || event.metaKey) && (event.key === 'ArrowUp' || event.key === 'ArrowDown')) {
+    event.preventDefault()
+    if (!inputHistory.length) inputHistory = (await window.orbit.getInputHistory()) || []
+    if (!inputHistory.length) return
+    if (event.key === 'ArrowUp') historyCursor = Math.min(inputHistory.length - 1, historyCursor + 1)
+    else historyCursor = Math.max(-1, historyCursor - 1)
+    queryInput.value = historyCursor >= 0 ? inputHistory[historyCursor] : ''
+    load()
+    return
+  }
+  if (event.key === 'ArrowUp' && !queryInput.value && !attachment && selectedIndex === 0) {
+    if (!inputHistory.length) inputHistory = (await window.orbit.getInputHistory()) || []
+    if (inputHistory.length) {
+      event.preventDefault()
+      historyCursor = 0
+      queryInput.value = inputHistory[0]
+      queryInput.select()
+      load()
+      return
+    }
+  }
   if (event.key === 'ArrowRight') {
     if (queryInput.selectionStart === queryInput.value.length && flatItems.length) {
       event.preventDefault()
@@ -486,9 +522,20 @@ $('search-bar').addEventListener('dblclick', event => {
 
 pluginInput.addEventListener('input', () => window.orbit.pluginInput(pluginInput.value))
 pluginInput.addEventListener('keydown', event => {
-  if (event.key === 'Backspace' && !pluginInput.value && !event.isComposing) {
+  if (event.isComposing) return
+  if (event.key === 'Backspace' && !pluginInput.value) {
     event.preventDefault()
     window.orbit.closePlugin()
+    return
+  }
+  if (['ArrowUp', 'ArrowDown', 'Enter', 'Tab', 'PageUp', 'PageDown'].includes(event.key)) {
+    event.preventDefault()
+    const mods = []
+    if (event.ctrlKey) mods.push('control')
+    if (event.shiftKey) mods.push('shift')
+    if (event.altKey) mods.push('alt')
+    if (event.metaKey) mods.push('meta')
+    window.orbit.sendPluginKey(event.key, mods)
   }
 })
 
@@ -606,6 +653,33 @@ window.orbit.onSubInputAction(action => {
     pluginInput.focus()
     pluginInput.select()
   }
+})
+
+window.orbit.onMainPushResult(push => {
+  if (pluginOpen || !push || !push.key) return
+  if (push.query !== queryInput.value.trim()) return
+  if (!Array.isArray(push.items) || !push.items.length) {
+    mainPushGroups.delete(push.key)
+  } else {
+    mainPushGroups.set(push.key, {
+      key: `mp:${push.key}`,
+      title: push.pluginName || '插件推送',
+      kind: 'rows',
+      items: push.items.map((row, idx) => ({
+        id: `mp:${push.key}:${idx}`,
+        type: 'mainpush',
+        icon: 'plugin',
+        iconUrl: row.icon || push.iconUrl || null,
+        label: row.title || row.text || '',
+        hint: row.text && row.title ? row.text : (push.pluginName || ''),
+        pluginName: push.pluginName || '',
+        ranges: [],
+        mainPush: { pluginId: push.pluginId, code: push.code, action: push.action, selectData: row }
+      }))
+    })
+  }
+  const merged = [...mainPushGroups.values(), ...lastBaseSections]
+  renderSections(merged, merged.length ? '' : '没有匹配的结果')
 })
 
 window.orbit.onChange(() => { if (!pluginOpen) load() })

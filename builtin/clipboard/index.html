@@ -127,7 +127,7 @@
       const data = await window.orbitClipboard.list()
       allItems = data.items || []
       document.getElementById('status').textContent = data.recording
-        ? `记录中 · 共 ${allItems.length} 条（回车复制）`
+        ? `记录中 · 共 ${allItems.length} 条（回车自动粘贴）`
         : '已暂停记录剪贴板'
       document.getElementById('toggle-btn').textContent = data.recording ? '暂停记录' : '开启记录'
       render()

@@ -347,9 +347,51 @@ function matchFilesCondition(matcher, files) {
   })
 }
 
-function matchPluginMatchers(matchers, rawQuery, attachment = null) {
+function matchWindowCondition(matcher, activeWindow) {
+  if (!activeWindow || (!activeWindow.app && !activeWindow.title)) return false
+  const appLower = String(activeWindow.app || '').toLowerCase()
+  const titleStr = String(activeWindow.title || '')
+  if (Array.isArray(matcher.app) && matcher.app.length) {
+    const matchedApp = matcher.app.some(a => {
+      const bare = a.replace(/\.(app|exe)$/i, '')
+      return appLower === a || appLower === bare || appLower.includes(bare) || titleStr.toLowerCase().includes(bare)
+    })
+    if (!matchedApp) return false
+  }
+  if (matcher.title) {
+    const re = compileRegex(matcher.title)
+    if (!re || !re.test(titleStr)) return false
+  }
+  return true
+}
+
+function matchPluginMatchers(matchers, rawQuery, attachment = null, activeWindow = null) {
   if (!Array.isArray(matchers) || !matchers.length) return []
   const hits = []
+
+  // Window context matchers (when active OS window matches e.g. VS Code / Chrome / Finder)
+  if (!attachment && activeWindow && (activeWindow.app || activeWindow.title)) {
+    const queryTerms = typeof rawQuery === 'string' ? rawQuery.trim().toLocaleLowerCase().split(/\s+/).filter(Boolean) : []
+    for (const item of matchers) {
+      if (item.matchType !== 'window') continue
+      if (!matchWindowCondition(item, activeWindow)) continue
+      if (queryTerms.length) {
+        const text = `${item.label} ${item.pluginName}`.toLocaleLowerCase()
+        if (!queryTerms.every(t => text.includes(t) || Boolean(matchText(text, t)))) continue
+      }
+      hits.push({
+        id: item.id,
+        type: 'plugin',
+        icon: 'plugin',
+        iconUrl: item.iconUrl || null,
+        label: item.label,
+        hint: `${item.pluginName} · 适配当前窗口 (${activeWindow.app || activeWindow.title.slice(0, 24)})`,
+        matchType: 'window',
+        payload: { app: activeWindow.app || '', title: activeWindow.title || '' },
+        score: 140
+      })
+    }
+  }
 
   // Attachment mode: files or img or long text
   if (attachment && attachment.type === 'files' && Array.isArray(attachment.data) && attachment.data.length) {
@@ -405,7 +447,7 @@ function matchPluginMatchers(matchers, rawQuery, attachment = null) {
       ? rawQuery.trim()
       : ''
 
-  if (!effectiveText) return []
+  if (!effectiveText) return hits
 
   for (const item of matchers) {
     if (item.matchType !== 'regex' && item.matchType !== 'over') continue
@@ -445,11 +487,11 @@ function matchPluginMatchers(matchers, rawQuery, attachment = null) {
   return hits
 }
 
-function filterAndRankEntries({ entries, matchers = [], query = '', attachment = null, filter = 'all', usage = {}, now = Date.now(), urlCheck, bareUrlCheck }) {
+function filterAndRankEntries({ entries, matchers = [], query = '', attachment = null, activeWindow = null, filter = 'all', usage = {}, now = Date.now(), urlCheck, bareUrlCheck }) {
   const trimmed = query.trim()
 
   if (attachment && (attachment.type === 'files' || attachment.type === 'img')) {
-    const matcherHits = matchPluginMatchers(matchers, trimmed, attachment)
+    const matcherHits = matchPluginMatchers(matchers, trimmed, attachment, activeWindow)
     return matcherHits.map(({ score: _s, ...rest }) => ({ ...rest, ranges: [] }))
   }
 
@@ -507,8 +549,8 @@ function filterAndRankEntries({ entries, matchers = [], query = '', attachment =
     }
   }
 
-  if ((filter === 'all' || filter === 'plugin') && (trimmed || attachment?.type === 'text')) {
-    const matcherHits = matchPluginMatchers(matchers, trimmed, attachment)
+  if ((filter === 'all' || filter === 'plugin') && (trimmed || attachment?.type === 'text' || activeWindow)) {
+    const matcherHits = matchPluginMatchers(matchers, trimmed, attachment, activeWindow)
     for (const hit of matcherHits) {
       dynamic.push({ ...hit, _score: hit.score, ranges: [] })
     }
@@ -530,5 +572,6 @@ module.exports = {
   matchFilesCondition,
   matchPluginMatchers,
   matchText,
+  matchWindowCondition,
   scoreEntry
 }

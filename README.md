@@ -23,6 +23,10 @@ Orbit 是一个基于 REA 静态分析重构、采用 **Electron + Rust (`napi-r
   - **本地 MCP 服务（AI Agent 连接）**：内置本地回环 HTTP MCP Server（默认端口 `33128`，支持自定义端口），可将 Orbit 内置工具及所有插件注册的 `tools` / `utools.registerTool()` 直接暴露给外部 AI Agent 调用。
   - **桌面悬浮球（8.0.2 更新）**：可拖拽、点击呼出主框、拖拽文件直达匹配，支持右键「隐藏 30 分钟后自动恢复」。
   - **插件定时任务（8.0 新增）**：内置 5 段 Cron 与间隔周期调度器，支持管理中心可视化配置及插件 `utools.requestSchedule()` / `utools.onScheduleTrigger()` API。
+  - **模板插件引擎（`window.exports`）**：完整支持无 `main` 仅有 `preload.js` 的 `list`（列表搜索选择）、`none`（无界面指令）与 `doc`（离线文档搜索预览）三类模板插件。
+  - **主框实时推送（`mainPush`）与窗口上下文匹配（`type: "window"`）**：支持插件通过 `utools.onMainPush` 直接在主搜索框实时渲染推送结果；支持 `type: "window"` 匹配当前活动窗口的应用与标题，以及 `mainHide: true` 无界面静默指令。
+  - **交互式区域截图与 9×9 放大镜取色**：主框输入「截图」或「取色」（及插件调用 `screenCapture`/`screenColorPick`）弹出全屏十字准星框选截图与 9×9 像素放大镜拾色器，松手自动复制并联动搜索框。
+  - **高频效率细节**：支持复制后 N 秒内呼出**自动粘贴搜索框**（`autoPasteSeconds`）、主框历史输入回溯（`↑` / `Ctrl+↑`）、子输入框导航键精准转发、单插件**自动分离独立窗口**、分离窗口尺寸/缩放记忆（`Ctrl/Cmd + / - / 0`）、`development.main` 本地热加载调试以及 macOS/Windows 开机自启动。
   - **100%（108 / 108）uTools 8.0.2 `window.utools` 完整 API 兼容**：
     - `ubrowser` 自动化浏览器引擎（`goto`/`viewport`/`userAgent`/`css`/`evaluate`/`wait`/`when`/`click`/`value`/`screenshot`/`pdf`/`cookies`、`getIdleUBrowsers`、`setUBrowserProxy`、`clearUBrowserCache`）。
     - `utools.ai`（支持 OpenAI / DeepSeek / Ollama 等 OpenAI 兼容接口的同步与 SSE 流式对话及 `abort()`）、`allAiModels`、`redirectAiModelsSetting`。

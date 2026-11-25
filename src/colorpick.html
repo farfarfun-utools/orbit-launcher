@@ -1,0 +1,174 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self' 'unsafe-inline'; img-src 'self' data:; object-src 'none'">
+  <title>屏幕取色</title>
+  <style>
+    * { box-sizing: border-box; }
+    html, body {
+      margin: 0;
+      padding: 0;
+      width: 100%;
+      height: 100%;
+      overflow: hidden;
+      cursor: crosshair;
+      user-select: none;
+      background: #000;
+      font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+    }
+    #screen-canvas {
+      position: fixed;
+      inset: 0;
+      width: 100%;
+      height: 100%;
+    }
+    #loupe {
+      position: fixed;
+      width: 116px;
+      pointer-events: none;
+      display: none;
+      flex-direction: column;
+      align-items: center;
+      gap: 6px;
+    }
+    .grid-wrap {
+      width: 108px;
+      height: 108px;
+      border-radius: 6px;
+      overflow: hidden;
+      border: 1.5px solid rgba(255, 255, 255, 0.85);
+      box-shadow: 0 4px 16px rgba(0, 0, 0, 0.45);
+      position: relative;
+      background: #111;
+    }
+    #zoom-canvas {
+      width: 108px;
+      height: 108px;
+      image-rendering: pixelated;
+    }
+    .center-pixel {
+      position: absolute;
+      left: 48px;
+      top: 48px;
+      width: 12px;
+      height: 12px;
+      border: 2px solid #fff;
+      box-shadow: 0 0 2px #000;
+    }
+    .color-pill {
+      width: 116px;
+      padding: 4px 6px;
+      border-radius: 14px;
+      background: rgba(24, 24, 27, 0.92);
+      color: #fafafa;
+      font-size: 11.5px;
+      text-align: center;
+      border: 1px solid rgba(255, 255, 255, 0.2);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      gap: 6px;
+    }
+    .swatch {
+      width: 12px;
+      height: 12px;
+      border-radius: 3px;
+      border: 1px solid rgba(255, 255, 255, 0.5);
+    }
+  </style>
+</head>
+<body>
+  <canvas id="screen-canvas"></canvas>
+  <div id="loupe">
+    <div class="grid-wrap">
+      <canvas id="zoom-canvas" width="108" height="108"></canvas>
+      <div class="center-pixel"></div>
+    </div>
+    <div class="color-pill">
+      <span id="swatch" class="swatch"></span>
+      <span id="hex">#000000</span>
+    </div>
+  </div>
+  <script>
+    const screenCanvas = document.getElementById('screen-canvas')
+    const sctx = screenCanvas.getContext('2d', { willReadFrequently: true })
+    const zoomCanvas = document.getElementById('zoom-canvas')
+    const zctx = zoomCanvas.getContext('2d')
+    const loupe = document.getElementById('loupe')
+    const swatch = document.getElementById('swatch')
+    const hexEl = document.getElementById('hex')
+
+    let currentHex = '#000000'
+    let loaded = false
+
+    window.colorPickBridge.onInit(({ dataUrl }) => {
+      if (!dataUrl) return
+      const img = new Image()
+      img.onload = () => {
+        screenCanvas.width = img.naturalWidth
+        screenCanvas.height = img.naturalHeight
+        sctx.drawImage(img, 0, 0)
+        loaded = true
+      }
+      img.src = dataUrl
+    })
+
+    function sampleAt(clientX, clientY) {
+      if (!loaded) return
+      const px = Math.max(0, Math.min(screenCanvas.width - 1, Math.round(clientX * (screenCanvas.width / Math.max(1, window.innerWidth)))))
+      const py = Math.max(0, Math.min(screenCanvas.height - 1, Math.round(clientY * (screenCanvas.height / Math.max(1, window.innerHeight)))))
+
+      // Draw 9x9 grid magnified 12x -> 108x108
+      const half = 4
+      zctx.clearRect(0, 0, 108, 108)
+      for (let dy = -half; dy <= half; dy += 1) {
+        for (let dx = -half; dx <= half; dx += 1) {
+          const sx = Math.max(0, Math.min(screenCanvas.width - 1, px + dx))
+          const sy = Math.max(0, Math.min(screenCanvas.height - 1, py + dy))
+          const d = sctx.getImageData(sx, sy, 1, 1).data
+          zctx.fillStyle = `rgb(${d[0]},${d[1]},${d[2]})`
+          zctx.fillRect((dx + half) * 12, (dy + half) * 12, 12, 12)
+          if (dx === 0 && dy === 0) {
+            currentHex = `#${[d[0], d[1], d[2]].map(v => v.toString(16).padStart(2, '0')).join('').toUpperCase()}`
+          }
+        }
+      }
+      // Subtle pixel grid lines
+      zctx.strokeStyle = 'rgba(128,128,128,0.35)'
+      zctx.lineWidth = 0.5
+      for (let i = 1; i < 9; i += 1) {
+        zctx.beginPath(); zctx.moveTo(i * 12, 0); zctx.lineTo(i * 12, 108); zctx.stroke()
+        zctx.beginPath(); zctx.moveTo(0, i * 12); zctx.lineTo(108, i * 12); zctx.stroke()
+      }
+
+      swatch.style.backgroundColor = currentHex
+      hexEl.textContent = currentHex
+      loupe.style.display = 'flex'
+      const left = clientX + 18 + 120 > window.innerWidth ? clientX - 134 : clientX + 18
+      const top = clientY + 18 + 145 > window.innerHeight ? clientY - 150 : clientY + 18
+      loupe.style.left = `${Math.max(6, left)}px`
+      loupe.style.top = `${Math.max(6, top)}px`
+    }
+
+    window.addEventListener('mousemove', e => sampleAt(e.clientX, e.clientY))
+    window.addEventListener('mousedown', e => {
+      if (e.button === 2) {
+        window.colorPickBridge.cancel()
+        return
+      }
+      if (e.button === 0) {
+        sampleAt(e.clientX, e.clientY)
+        window.colorPickBridge.commit(currentHex)
+      }
+    })
+    window.addEventListener('contextmenu', e => {
+      e.preventDefault()
+      window.colorPickBridge.cancel()
+    })
+    window.addEventListener('keydown', e => {
+      if (e.key === 'Escape') window.colorPickBridge.cancel()
+    })
+  </script>
+</body>
+</html>

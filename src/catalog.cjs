@@ -71,6 +71,18 @@ function normalizeMatcher(cmd) {
     return { type: 'img', label }
   }
 
+  if (cmd.type === 'window' && cmd.match && typeof cmd.match === 'object') {
+    const appList = Array.isArray(cmd.match.app)
+      ? cmd.match.app.filter(a => typeof a === 'string' && a.trim()).map(a => a.trim().toLowerCase())
+      : []
+    const title = typeof cmd.match.title === 'string' && parseRegexLiteral(cmd.match.title) ? cmd.match.title : null
+    const classList = Array.isArray(cmd.match.class)
+      ? cmd.match.class.filter(c => typeof c === 'string' && c.trim()).map(c => c.trim().toLowerCase())
+      : []
+    if (!appList.length && !title && !classList.length) return null
+    return { type: 'window', label, app: appList, title, classList }
+  }
+
   return null
 }
 
@@ -88,10 +100,14 @@ function readPlugin(manifest) {
   const root = path.dirname(realManifest)
   const raw = JSON.parse(fs.readFileSync(realManifest, 'utf8'))
   const main = raw.main ? pluginFile(root, raw.main) : tryPluginAsset(root, 'index.html')
+  const devMain = typeof raw.development?.main === 'string' && /^https?:\/\/(?:localhost|127\.0\.0\.1)(?::\d+)?(?:\/|$)/i.test(raw.development.main.trim())
+    ? raw.development.main.trim()
+    : null
   const preload = raw.preload ? pluginFile(root, raw.preload) : null
-  if (!main && !preload) {
+  if (!main && !devMain && !preload) {
     throw new Error('plugin.json 需指定有效的 main 或 preload 文件')
   }
+  const isTemplate = !main && !devMain && Boolean(preload)
   const logo = tryPluginAsset(root, raw.logo)
   const pluginName = typeof raw.pluginName === 'string' && raw.pluginName.trim()
     ? raw.pluginName.trim()
@@ -146,6 +162,8 @@ function readPlugin(manifest) {
     manifest: realManifest,
     root,
     main,
+    devMain,
+    isTemplate,
     preload,
     logo,
     name: pluginName || features[0].label,

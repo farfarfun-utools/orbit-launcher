@@ -118,7 +118,55 @@
       else if (action.type === 'blur') subinput.blur()
       else if (action.type === 'select') { subinput.focus(); subinput.select() }
     })
-    subinput.addEventListener('input', () => window.detachBridge.subInput(subinput.value))
+    let subTimer = null
+    let composing = false
+    subinput.addEventListener('compositionstart', () => { composing = true })
+    subinput.addEventListener('compositionend', () => {
+      composing = false
+      window.detachBridge.subInput(subinput.value)
+    })
+    subinput.addEventListener('input', () => {
+      if (composing) return
+      clearTimeout(subTimer)
+      subTimer = setTimeout(() => window.detachBridge.subInput(subinput.value), 50)
+    })
+    subinput.addEventListener('keydown', e => {
+      if (e.isComposing) return
+      if (e.key === 'Escape' && subinput.value) {
+        e.preventDefault()
+        subinput.value = ''
+        window.detachBridge.subInput('')
+        return
+      }
+      if (['ArrowUp', 'ArrowDown', 'Enter', 'Tab', 'PageUp', 'PageDown'].includes(e.key)) {
+        e.preventDefault()
+        const mods = []
+        if (e.ctrlKey) mods.push('control')
+        if (e.shiftKey) mods.push('shift')
+        if (e.altKey) mods.push('alt')
+        if (e.metaKey) mods.push('meta')
+        window.detachBridge.sendPluginKey(e.key, mods)
+      }
+    })
+    bar.addEventListener('dblclick', e => {
+      if (!e.target.closest('button, input')) window.detachBridge.maximize()
+    })
+    window.addEventListener('keydown', e => {
+      const mod = window.detachBridge.platform === 'darwin' ? e.metaKey : e.ctrlKey
+      if (mod && e.key.toLowerCase() === 'w') {
+        e.preventDefault()
+        window.detachBridge.close()
+      } else if (mod && (e.key === '=' || e.key === '+')) {
+        e.preventDefault()
+        window.detachBridge.zoom(0.1)
+      } else if (mod && e.key === '-') {
+        e.preventDefault()
+        window.detachBridge.zoom(-0.1)
+      } else if (mod && e.key === '0') {
+        e.preventDefault()
+        window.detachBridge.zoom(0)
+      }
+    })
     pinBtn.addEventListener('click', () => {
       pinned = !pinned
       pinBtn.setAttribute('aria-pressed', String(pinned))
