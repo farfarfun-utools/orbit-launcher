@@ -1,15 +1,15 @@
-/* Pixel-accurate light (#f4f4f4) and dark (#303133) uTools-style geometry (800 x 56 -> 656) */
+/* Pixel-accurate uTools 8.0.2 light (#f4f4f4) / dark (#303133) + acrylic vibrancy geometry (800 x 56 -> 656) */
 :root {
   --bg: #f4f4f4;
   --fg: #212121;
-  --fg-input: #333333;
-  --fg-subinput: #666666;
+  --fg-input: #2B2B2B;
+  --fg-subinput: #2B2B2B;
   --fg-group: #101010;
   --fg-explain: rgba(0, 0, 0, 0.5);
   --fg-muted: #7a7a7a;
   --fg-name: #666666;
   --border-main: #cecece;
-  --border-chip: #bfbfbf;
+  --border-chip: rgba(0, 0, 0, 0.25);
   --pill-bg: #dbdbdb;
   --pill-cmd-bg: #e6e6e6;
   --pill-fg: rgba(0, 0, 0, 0.87);
@@ -61,6 +61,24 @@
   --toast-fg: #9be8ad;
   --error-bg: #442327;
   --error-fg: #fca5a5;
+}
+
+:root[data-acrylic="true"] {
+  --bg: rgba(244, 244, 244, 0.78);
+  --border-main: rgba(0, 0, 0, 0.14);
+}
+:root[data-theme="dark"][data-acrylic="true"] {
+  --bg: rgba(48, 49, 51, 0.78);
+  --border-main: rgba(255, 255, 255, 0.14);
+}
+:root[data-acrylic="true"] html,
+:root[data-acrylic="true"] body {
+  background-color: transparent;
+}
+:root[data-acrylic="true"] .main {
+  backdrop-filter: blur(22px) saturate(160%);
+  border-radius: 10px;
+  overflow: hidden;
 }
 
 *, *::before, *::after { box-sizing: border-box; }

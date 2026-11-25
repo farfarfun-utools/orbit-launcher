@@ -24,5 +24,9 @@ window.orbitManager = {
   removeShortcut: id => ipcRenderer.invoke('manager:remove-shortcut', id),
   addLocalOpen: entry => ipcRenderer.invoke('manager:add-localopen', entry),
   pickLocalOpen: mode => ipcRenderer.invoke('manager:pick-localopen', mode),
-  removeLocalOpen: id => ipcRenderer.invoke('manager:remove-localopen', id)
+  removeLocalOpen: id => ipcRenderer.invoke('manager:remove-localopen', id),
+  upsertSchedule: task => ipcRenderer.invoke('manager:upsert-schedule', task),
+  removeSchedule: id => ipcRenderer.invoke('manager:remove-schedule', id),
+  runSchedule: id => ipcRenderer.invoke('manager:run-schedule', id),
+  hideFloatBall30m: () => ipcRenderer.invoke('manager:hide-floatball-30m')
 }

@@ -133,6 +133,8 @@
       <button class="nav-btn" data-tab="localopen"><span>本地启动</span><span class="nav-count" id="cnt-localopen">0</span></button>
       <button class="nav-btn" data-tab="shortcuts"><span>全局快捷键</span><span class="nav-count" id="cnt-shortcuts">0</span></button>
       <button class="nav-btn" data-tab="superpanel"><span>超级面板</span><span class="nav-count" id="cnt-superpanel">0</span></button>
+      <button class="nav-btn" data-tab="schedules"><span>定时任务</span><span class="nav-count" id="cnt-schedules">0</span></button>
+      <button class="nav-btn" data-tab="mcp"><span>AI Agent</span><span class="nav-count" id="cnt-mcp">关</span></button>
       <button class="nav-btn" data-tab="data"><span>我的数据</span></button>
       <button class="nav-btn" data-tab="settings"><span>偏好设置</span></button>
       <button class="nav-btn" data-tab="tools"><span>所有功能</span></button>
@@ -235,6 +237,55 @@
         </div>
       </section>
 
+      <!-- 4b. Plugin Scheduled Tasks (uTools 8.0) -->
+      <section id="tab-schedules" hidden>
+        <div class="header"><h2>插件定时任务</h2></div>
+        <div class="card">
+          <div class="setting-title" style="margin-bottom:8px;">新建定时任务（支持 5 段 Cron 或间隔分钟）</div>
+          <div class="form-row">
+            <input id="sch-name" type="text" placeholder="任务名称（如：每日早间检查）">
+            <select id="sch-target"></select>
+            <input id="sch-cron" type="text" placeholder="5 段 Cron（如 */30 * * * *，留空按分钟）">
+            <input id="sch-interval" type="text" style="max-width:110px;" placeholder="或间隔分钟">
+            <button id="btn-add-sch" class="btn primary">创建任务</button>
+          </div>
+        </div>
+        <div id="schedule-list"></div>
+      </section>
+
+      <!-- 4c. Local MCP Server / AI Agent Connection (uTools 8.0.1/8.0.2) -->
+      <section id="tab-mcp" hidden>
+        <div class="header">
+          <h2>AI Agent 连接（本地 MCP 服务）</h2>
+          <div class="btn-group">
+            <button id="btn-copy-mcp-cfg" class="btn">复制 MCP 客户端配置</button>
+          </div>
+        </div>
+        <div class="card">
+          <div class="setting-row">
+            <div>
+              <div class="setting-title">开启本地 MCP HTTP 服务</div>
+              <div class="setting-sub" id="mcp-status-sub">未启动 · 仅监听 127.0.0.1 本地回环地址</div>
+            </div>
+            <input id="pref-mcp-enabled" type="checkbox">
+          </div>
+          <div class="setting-row">
+            <div>
+              <div class="setting-title">自定义 MCP 服务端口</div>
+              <div class="setting-sub">默认 33128（uTools 8.0.1+ 支持自定义端口）</div>
+            </div>
+            <div class="btn-group">
+              <input id="pref-mcp-port" type="text" style="width:100px;" placeholder="33128">
+              <button id="btn-save-mcp-port" class="btn sm">应用端口</button>
+            </div>
+          </div>
+        </div>
+        <div class="card">
+          <div class="setting-title" style="margin-bottom:6px;">已暴露给 AI Agent 的 MCP 工具列表</div>
+          <div id="mcp-tools-list" class="pills"></div>
+        </div>
+      </section>
+
       <!-- 5. My Data -->
       <section id="tab-data" hidden>
         <div class="header">
@@ -307,6 +358,23 @@
           </div>
           <div class="setting-row">
             <div>
+              <div class="setting-title">窗口毛玻璃质感（macOS Vibrancy / Win11 Acrylic）</div>
+              <div class="setting-sub">uTools 8.0 风格半透明毛玻璃背景（修改后下次启动窗口完全生效）</div>
+            </div>
+            <input id="pref-acrylic" type="checkbox">
+          </div>
+          <div class="setting-row">
+            <div>
+              <div class="setting-title">桌面悬浮球（uTools 8.0.2）</div>
+              <div class="setting-sub" id="floatball-sub">在桌面显示可拖拽悬浮球，支持拖拽文件与隐藏 30 分钟后自动恢复</div>
+            </div>
+            <div class="btn-group">
+              <button id="btn-fb-hide30" class="btn sm">隐藏 30 分钟</button>
+              <input id="pref-floatball" type="checkbox">
+            </div>
+          </div>
+          <div class="setting-row">
+            <div>
               <div class="setting-title">插件退出后后台驻留保活</div>
               <div class="setting-sub">按 Esc 退出插件时保持后台缓存实现秒开，随时可输入 clear 一键清理释放内存</div>
             </div>
@@ -345,7 +413,7 @@
   </div>
 
   <script>
-    const TABS = ['plugins', 'localopen', 'shortcuts', 'superpanel', 'data', 'settings', 'tools']
+    const TABS = ['plugins', 'localopen', 'shortcuts', 'superpanel', 'schedules', 'mcp', 'data', 'settings', 'tools']
     let state = null
     let activeTab = 'plugins'
     let filterText = ''
@@ -742,6 +810,13 @@
       document.getElementById('pref-hotkey').value = state.prefs.hotkey || 'Alt+Space'
       document.getElementById('hotkey-hint').textContent = `当前生效：${state.shortcut || '未注册'}`
       document.getElementById('pref-placeholder').value = state.prefs.placeholder || 'Hi, Orbit'
+      document.getElementById('pref-acrylic').checked = state.prefs.acrylic !== false
+      document.getElementById('pref-floatball').checked = Boolean(state.prefs.floatBallEnabled)
+      const hiddenUntil = Number(state.prefs.floatBallHiddenUntil || 0)
+      const remMin = hiddenUntil > Date.now() ? Math.ceil((hiddenUntil - Date.now()) / 60000) : 0
+      document.getElementById('floatball-sub').textContent = remMin
+        ? `当前已临时隐藏，约 ${remMin} 分钟后自动恢复显示`
+        : '在桌面显示可拖拽悬浮球，支持拖拽文件与隐藏 30 分钟后自动恢复'
       document.getElementById('pref-keepalive').checked = state.prefs.keepPluginsAlive !== false
       document.getElementById('pref-blur').checked = state.prefs.hideOnBlur !== false
       document.getElementById('pref-clip').checked = state.prefs.clipboardAutoStart !== false
@@ -815,6 +890,86 @@
       }))
     }
 
+    function renderSchedules() {
+      const sel = document.getElementById('sch-target')
+      sel.replaceChildren(...(state?.allCommandTargets || []).map(t => {
+        const opt = document.createElement('option')
+        opt.value = t.id
+        opt.textContent = t.label
+        return opt
+      }))
+      const box = document.getElementById('schedule-list')
+      const list = state?.schedules || []
+      if (!list.length) {
+        box.innerHTML = '<div class="empty-tip">暂无定时任务。可在上方创建，或由插件通过 utools.requestSchedule() 注册。</div>'
+        return
+      }
+      box.replaceChildren(...list.map(s => {
+        const card = document.createElement('div')
+        card.className = 'card'
+        const row = document.createElement('div')
+        row.className = 'plugin-head'
+        const info = document.createElement('div')
+        info.className = 'plugin-info'
+        const title = document.createElement('div')
+        title.className = 'plugin-title'
+        title.textContent = s.name
+        const rule = document.createElement('span')
+        rule.className = 'pill'
+        rule.textContent = s.cron ? `cron: ${s.cron}` : `每 ${s.intervalMinutes} 分钟`
+        title.append(rule)
+        const desc = document.createElement('div')
+        desc.className = 'plugin-desc'
+        const lastRun = s.lastRunAt ? new Date(s.lastRunAt).toLocaleString() : '尚未运行'
+        desc.textContent = `已执行 ${s.runCount || 0} 次 · 最近：${lastRun}${s.lastStatus ? ` (${s.lastStatus})` : ''}`
+        info.append(title, desc)
+
+        const acts = document.createElement('div')
+        acts.className = 'btn-group'
+        const en = document.createElement('input')
+        en.type = 'checkbox'
+        en.checked = s.enabled !== false
+        en.onchange = async () => { await window.orbitManager.upsertSchedule({ ...s, enabled: en.checked }); await refresh() }
+        const runBtn = document.createElement('button')
+        runBtn.className = 'btn sm'
+        runBtn.textContent = '立即执行'
+        runBtn.onclick = async () => {
+          const r = await window.orbitManager.runSchedule(s.id)
+          flash(r?.ok ? `任务「${s.name}」执行成功` : `执行失败：${r?.error || '未知错误'}`)
+          await refresh()
+        }
+        const rmBtn = document.createElement('button')
+        rmBtn.className = 'btn sm danger'
+        rmBtn.textContent = '删除'
+        rmBtn.onclick = async () => { await window.orbitManager.removeSchedule(s.id); await refresh() }
+        acts.append(en, runBtn, rmBtn)
+        row.append(info, acts)
+        card.append(row)
+        return card
+      }))
+    }
+
+    function renderMcp() {
+      if (!state) return
+      const st = state.mcpStatus || {}
+      document.getElementById('pref-mcp-enabled').checked = Boolean(state.prefs.mcpEnabled)
+      document.getElementById('pref-mcp-port').value = String(state.prefs.mcpPort || 33128)
+      document.getElementById('mcp-status-sub').textContent = st.running
+        ? `运行中：${st.endpoint}（已处理 ${st.requestCount || 0} 次请求）`
+        : st.lastError
+          ? `启动失败：${st.lastError}`
+          : '未启动 · 仅监听 127.0.0.1 本地回环地址'
+
+      const box = document.getElementById('mcp-tools-list')
+      box.replaceChildren(...(state.mcpTools || []).map(t => {
+        const pill = document.createElement('span')
+        pill.className = 'pill tool'
+        pill.title = t.description || t.name
+        pill.textContent = t.name
+        return pill
+      }))
+    }
+
     async function refresh() {
       state = await window.orbitManager.getState()
       syncTheme()
@@ -824,10 +979,14 @@
       document.getElementById('cnt-localopen').textContent = String(state.localOpen.length)
       document.getElementById('cnt-shortcuts').textContent = String(state.shortcuts.length)
       document.getElementById('cnt-superpanel').textContent = String(state.superPanelPins.length)
+      document.getElementById('cnt-schedules').textContent = String((state.schedules || []).length)
+      document.getElementById('cnt-mcp').textContent = state.mcpStatus?.running ? '开' : '关'
       renderPlugins()
       renderLocalOpen()
       renderShortcuts()
       renderSuperPanel()
+      renderSchedules()
+      renderMcp()
       renderData()
       renderSettings()
       renderTools()
@@ -970,6 +1129,68 @@
     })
     document.getElementById('pref-clip').addEventListener('change', async e => {
       await window.orbitManager.updatePrefs({ clipboardAutoStart: e.target.checked })
+    })
+    document.getElementById('pref-acrylic').addEventListener('change', async e => {
+      await window.orbitManager.updatePrefs({ acrylic: e.target.checked })
+      flash(e.target.checked ? '已开启毛玻璃窗口质感' : '已切换为纯色窗口背景')
+    })
+    document.getElementById('pref-floatball').addEventListener('change', async e => {
+      await window.orbitManager.updatePrefs({ floatBallEnabled: e.target.checked, floatBallHiddenUntil: 0 })
+      flash(e.target.checked ? '已开启桌面悬浮球' : '已关闭桌面悬浮球')
+      await refresh()
+    })
+    document.getElementById('btn-fb-hide30').addEventListener('click', async () => {
+      await window.orbitManager.hideFloatBall30m()
+      flash('悬浮球已临时隐藏，30 分钟后自动恢复')
+      await refresh()
+    })
+
+    document.getElementById('btn-add-sch').addEventListener('click', async () => {
+      const name = document.getElementById('sch-name').value.trim()
+      const targetId = document.getElementById('sch-target').value
+      const cron = document.getElementById('sch-cron').value.trim()
+      const intervalMinutes = Number(document.getElementById('sch-interval').value.trim() || 0)
+      if (!name || (!cron && !intervalMinutes)) {
+        flash('请填写任务名称，并提供 5 段 Cron 或间隔分钟数')
+        return
+      }
+      try {
+        await window.orbitManager.upsertSchedule({ name, targetId, cron, intervalMinutes, enabled: true })
+        document.getElementById('sch-name').value = ''
+        document.getElementById('sch-cron').value = ''
+        document.getElementById('sch-interval').value = ''
+        flash(`已创建定时任务「${name}」`)
+        await refresh()
+      } catch (e) { flash(e.message) }
+    })
+
+    document.getElementById('pref-mcp-enabled').addEventListener('change', async e => {
+      const port = Number(document.getElementById('pref-mcp-port').value.trim()) || 33128
+      const res = await window.orbitManager.updatePrefs({ mcpEnabled: e.target.checked, mcpPort: port })
+      flash(res?.mcpStatus?.running ? `MCP 服务已启动：${res.mcpStatus.endpoint}` : 'MCP 服务已关闭')
+      await refresh()
+    })
+    document.getElementById('btn-save-mcp-port').addEventListener('click', async () => {
+      const port = Number(document.getElementById('pref-mcp-port').value.trim())
+      if (!Number.isInteger(port) || port < 1024 || port > 65535) {
+        flash('端口需为 1024-65535 之间的整数')
+        return
+      }
+      const res = await window.orbitManager.updatePrefs({ mcpPort: port })
+      flash(res?.mcpStatus?.running ? `MCP 服务已切换至端口 ${port}` : `端口已保存为 ${port}`)
+      await refresh()
+    })
+    document.getElementById('btn-copy-mcp-cfg').addEventListener('click', () => {
+      const port = state?.prefs?.mcpPort || 33128
+      const cfg = JSON.stringify({
+        mcpServers: {
+          orbit: {
+            url: `http://127.0.0.1:${port}/mcp`
+          }
+        }
+      }, null, 2)
+      utools.copyText(cfg)
+      flash('已复制 MCP 客户端 JSON 配置到剪贴板')
     })
 
     utools.onPluginEnter(({ code }) => {

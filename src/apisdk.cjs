@@ -1,6 +1,6 @@
 'use strict'
 
-const { ipcRenderer } = require('electron')
+const { ipcRenderer, webUtils } = require('electron')
 const fs = require('node:fs')
 const Module = require('node:module')
 const path = require('node:path')
@@ -9,6 +9,17 @@ const _setImmediate = setImmediate
 process.once('loaded', () => {
   global.setImmediate = _setImmediate
 })
+
+// uTools 8.0 Electron 34+/45 File.prototype.path compatibility shim
+if (typeof window !== 'undefined' && window.File && webUtils && typeof webUtils.getPathForFile === 'function') {
+  try {
+    Object.defineProperty(window.File.prototype, 'path', {
+      get() { return webUtils.getPathForFile(this) },
+      configurable: true,
+      enumerable: true
+    })
+  } catch { /* ignore if already defined */ }
+}
 
 function ipcSendSync(method, payload) {
   const result = ipcRenderer.sendSync('plugin.api', method, payload)
@@ -31,9 +42,33 @@ async function ipcInvoke(method, payload) {
 }
 
 const events = {}
-const tools = {}
+const tools = {
+  _: {
+    sendProgress: progress => ipcInvoke('mcpSendProgress', progress)
+  }
+}
 let pendingReady = false
 let pendingEnter = null
+
+ipcRenderer.on('orbit:schedule-trigger', (_event, scheduleInfo) => {
+  if (typeof events.onScheduleTrigger === 'function') {
+    try { events.onScheduleTrigger(scheduleInfo) } catch (e) { console.error(e) }
+  }
+})
+
+ipcRenderer.on('orbit:invoke-tool', async (_event, { callId, name, args }) => {
+  const fn = tools[name]
+  if (typeof fn !== 'function') {
+    ipcSend('toolCallResult', { callId, ok: false, error: `Tool "${name}" is not registered` })
+    return
+  }
+  try {
+    const result = await Promise.resolve(fn(args || {}))
+    ipcSend('toolCallResult', { callId, ok: true, result })
+  } catch (err) {
+    ipcSend('toolCallResult', { callId, ok: false, error: String(err?.message || err) })
+  }
+})
 
 ipcRenderer.on('orbit:plugin-ready', () => {
   pendingReady = true
@@ -142,6 +177,10 @@ const utoolsApi = Object.freeze({
     if (typeof callback !== 'function') return
     events.onDbPull = callback
   },
+  onScheduleTrigger(callback) {
+    if (typeof callback !== 'function') return
+    events.onScheduleTrigger = callback
+  },
   onMainPush(callback, selectCallback) {
     if (typeof callback !== 'function') {
       delete events.onMainPushCallback
@@ -154,8 +193,8 @@ const utoolsApi = Object.freeze({
   },
 
   registerTool(name, handler) {
-    if (typeof name !== 'string' || !/^[a-z][a-z0-9_]{0,63}$/.test(name)) {
-      throw new Error(`invalid tool name "${name}". Use lowercase snake_case, max 64 chars.`)
+    if (typeof name !== 'string' || !/^[a-zA-Z][a-zA-Z0-9_-]{0,63}$/i.test(name)) {
+      throw new Error(`invalid tool name "${name}".`)
     }
     if (typeof handler !== 'function') {
       if (handler === null) {
@@ -227,13 +266,21 @@ const utoolsApi = Object.freeze({
   getAppName: () => ipcSendSync('getAppName'),
   getAppVersion: () => ipcSendSync('getAppVersion'),
   getPath: name => ipcSendSync('getPath', name),
+  getPluginLocalDataPath: () => ipcSendSync('getPluginLocalDataPath'),
+  getPluginTempPath: () => ipcSendSync('getPluginTempPath'),
   getFileIcon: filePath => ipcSendSync('getFileIcon', filePath),
+  getFileIconAsync: filePath => ipcInvoke('getFileIconAsync', filePath),
   getWindowType: () => ipcSendSync('getWindowType'),
 
   setFeature: feature => ipcSendSync('setFeature', feature),
   removeFeature: code => ipcSendSync('removeFeature', code),
   getFeatures: codes => ipcSendSync('getFeatures', codes),
+  requestSchedule: options => ipcInvoke('requestSchedule', options),
+  getSchedules: () => ipcSendSync('getSchedules'),
+  removeSchedule: id => ipcSendSync('removeSchedule', id),
   redirect: (label, payload) => ipcSendSync('redirect', { label, payload }),
+  getCmdHotKey: cmd => ipcSendSync('getCmdHotKey', cmd),
+  redirectHotKeySetting: (label, autocopy) => ipcSendSync('redirectHotKeySetting', { label, autocopy }),
 
   showNotification: (body, clickFeatureCode) => ipcSend('showNotification', { body, clickFeatureCode }),
   showOpenDialog: options => ipcSendSync('showOpenDialog', options),
@@ -246,6 +293,7 @@ const utoolsApi = Object.freeze({
   copyImage: img => ipcSendSync('copyImage', img),
   copyFile: filePath => ipcSendSync('copyFile', filePath),
   getCopyedFiles: () => ipcSendSync('getCopyedFiles'),
+  getCopiedFiles: () => ipcSendSync('getCopyedFiles'),
   hideMainWindowPasteText: text => ipcSendSync('hideMainWindowPasteText', text),
   hideMainWindowPasteImage: img => ipcSendSync('hideMainWindowPasteImage', img),
   hideMainWindowPasteFile: filePath => ipcSendSync('hideMainWindowPasteFile', filePath),
@@ -278,10 +326,12 @@ const utoolsApi = Object.freeze({
   dipToScreenRect: rect => ipcSendSync('dipToScreenRect', rect),
   desktopCaptureSources: options => ipcInvoke('desktopCaptureSources', options),
   screenCapture(callback) {
+    if (typeof callback !== 'function') return ipcInvoke('screenCapture')
     ipcInvoke('screenCapture').then(dataUrl => {
-      if (typeof callback === 'function' && dataUrl) callback(dataUrl)
+      if (dataUrl) callback(dataUrl)
     }).catch(() => {})
   },
+  captureDisplay: displayId => ipcInvoke('captureDisplay', displayId),
 
   isMacOs: () => process.platform === 'darwin',
   isMacOS: () => process.platform === 'darwin',

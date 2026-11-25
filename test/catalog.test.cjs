@@ -19,10 +19,10 @@ const {
 test('loads bundled manager, clipboard, and quick-notes plugins with metadata and matchers', () => {
   const manager = readPlugin(path.join(__dirname, '../builtin/manager/plugin.json'))
   assert.equal(manager.name, '管理中心')
-  assert.equal(manager.features.length, 7)
+  assert.equal(manager.features.length, 9)
   assert.deepEqual(
     manager.features.map(f => f.code),
-    ['plugins', 'localopen', 'shortcuts', 'superpanel', 'data', 'settings', 'tools']
+    ['plugins', 'localopen', 'shortcuts', 'superpanel', 'schedules', 'mcp', 'data', 'settings', 'tools']
   )
 
   const clip = readPlugin(path.join(__dirname, '../builtin/clipboard/plugin.json'))

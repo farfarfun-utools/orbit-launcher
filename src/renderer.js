@@ -56,8 +56,11 @@ let refreshSeq = 0
 let toastTimer = null
 let expandedGroups = new Set()
 
-function setTheme(dark) {
+function setTheme(dark, acrylic) {
   document.documentElement.dataset.theme = dark ? 'dark' : 'light'
+  if (typeof acrylic === 'boolean') {
+    document.documentElement.dataset.acrylic = acrylic ? 'true' : 'false'
+  }
 }
 
 function showToast(message, isError = false, ms = 2400) {
@@ -329,7 +332,7 @@ async function load() {
   const res = await window.orbit.search(queryInput.value, attachment)
   if (seq !== refreshSeq || !res || pluginOpen) return
 
-  setTheme(res.dark)
+  setTheme(res.dark, res.acrylic)
   if (typeof res.placeholder === 'string' && res.placeholder) {
     queryInput.placeholder = res.placeholder
   }
@@ -529,12 +532,16 @@ document.addEventListener('keyup', event => {
 window.addEventListener('blur', () => document.body.classList.remove('show-idx'))
 
 window.orbit.onShow(info => {
-  if (info && typeof info.dark === 'boolean') setTheme(info.dark)
+  if (info && typeof info.dark === 'boolean') setTheme(info.dark, info.acrylic)
   if (info && typeof info.placeholder === 'string' && info.placeholder) {
     queryInput.placeholder = info.placeholder
   }
   if (info && typeof info.prefill === 'string') {
     queryInput.value = info.prefill
+  }
+  if (info && info.attachment) {
+    attachment = info.attachment
+    renderAttachmentChip()
   }
   if (!pluginOpen) {
     load()
@@ -543,7 +550,10 @@ window.orbit.onShow(info => {
   }
 })
 
-window.orbit.onTheme(dark => setTheme(dark))
+window.orbit.onTheme(info => {
+  if (typeof info === 'boolean') setTheme(info)
+  else if (info && typeof info === 'object') setTheme(Boolean(info.dark), info.acrylic)
+})
 
 window.orbit.onPlugin(info => {
   pluginOpen = Boolean(info)

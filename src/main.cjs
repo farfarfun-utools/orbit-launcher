@@ -17,8 +17,10 @@ const {
   pluginFile, readPlugin, webURL
 } = require('./catalog.cjs')
 const { installPluginPackage } = require('./installer.cjs')
+const { DEFAULT_MCP_PORT, LocalMcpServer } = require('./mcp-server.cjs')
 const native = require('./native.cjs')
 const { PluginDatabase } = require('./plugin-db.cjs')
+const { PluginScheduler, validateCron } = require('./scheduler.cjs')
 const { filterAndRankEntries } = require('./search.cjs')
 const { buildSuperPanelPayload } = require('./superpanel.cjs')
 const { UsageStore } = require('./usage.cjs')
@@ -48,6 +50,10 @@ protocol.registerSchemesAsPrivileged([
 
 let win
 let superPanelWin = null
+let floatBallWin = null
+let floatBallRestoreTimer = null
+let mcpServer = null
+let scheduler = null
 let tray
 let active = null
 let usageStore
@@ -72,6 +78,7 @@ let userMoved = false
 let positioning = false
 let currentLauncherHeight = INIT_HEIGHT
 let nextChildWinId = 1
+let nextToolCallId = 1
 let iconExtractGeneration = 0
 
 const MAX_BACKGROUND_PLUGINS = 6
@@ -81,6 +88,7 @@ const iconUrlByPath = new Map()
 const pluginDbs = new Map()
 const dynamicFeatures = new Map()
 const registeredTools = new Map()
+const pendingToolCalls = new Map()
 const pluginSessions = new Map()
 const webContentsOwners = new Map()
 const backgroundPlugins = new Map()
@@ -99,22 +107,52 @@ function getWindowBg() {
   return isDarkMode() ? DARK_BG : LIGHT_BG
 }
 
+function isAcrylicActive() {
+  const pref = usageStore ? usageStore.getPrefs().acrylic !== false : true
+  return pref && (process.platform === 'darwin' || process.platform === 'win32')
+}
+
+function getGlassWindowOptions() {
+  if (!isAcrylicActive()) {
+    return { backgroundColor: getWindowBg() }
+  }
+  if (process.platform === 'darwin') {
+    return {
+      transparent: true,
+      vibrancy: 'under-window',
+      visualEffectState: 'active',
+      backgroundColor: '#00000000'
+    }
+  }
+  if (process.platform === 'win32') {
+    return {
+      backgroundMaterial: 'acrylic',
+      backgroundColor: '#00000000'
+    }
+  }
+  return { backgroundColor: getWindowBg() }
+}
+
 function applyThemeEverywhere() {
   const dark = isDarkMode()
-  const bg = getWindowBg()
+  const acrylic = isAcrylicActive()
+  const bg = acrylic ? '#00000000' : getWindowBg()
   if (win && !win.isDestroyed()) {
     win.setBackgroundColor(bg)
-    win.webContents.send('orbit:theme', dark)
+    win.webContents.send('orbit:theme', { dark, acrylic })
   }
   for (const state of detachedWindows.values()) {
     if (!state.detachWin.isDestroyed()) {
-      state.detachWin.setBackgroundColor(bg)
+      state.detachWin.setBackgroundColor(getWindowBg())
       state.detachWin.webContents.send('detach:theme', dark)
     }
   }
   if (superPanelWin && !superPanelWin.isDestroyed()) {
     superPanelWin.setBackgroundColor(bg)
     superPanelWin.webContents.send('superpanel:theme', dark)
+  }
+  if (floatBallWin && !floatBallWin.isDestroyed()) {
+    floatBallWin.webContents.send('floatball:theme', dark)
   }
 }
 
@@ -402,7 +440,7 @@ function showWindow(extra = {}) {
     active.view.webContents.focus()
   }
   const placeholder = usageStore?.getPrefs().placeholder || 'Hi, Orbit'
-  win.webContents.send('orbit:show', { dark: isDarkMode(), shortcut: shortcutLabel, placeholder, ...extra })
+  win.webContents.send('orbit:show', { dark: isDarkMode(), acrylic: isAcrylicActive(), shortcut: shortcutLabel, placeholder, ...extra })
 }
 
 function toggleWindow() {
@@ -602,6 +640,14 @@ function rebuildCatalog() {
       keywords: ['super', 'superpanel', '超级面板', '快捷面板']
     },
     {
+      id: 'native:floatball',
+      type: 'action',
+      icon: 'super',
+      label: '切换桌面悬浮球',
+      hint: usageStore?.getPrefs().floatBallEnabled ? '当前已开启悬浮球 · 回车关闭' : '在桌面显示 uTools 8.0 风格悬浮球（支持隐藏 30 分钟自动恢复）',
+      keywords: ['floatball', 'ball', 'topdot', '悬浮球', '桌面悬浮球']
+    },
+    {
       id: 'action:import-file',
       type: 'action',
       icon: 'plus',
@@ -737,6 +783,7 @@ function searchEntries(rawQuery = '', attachment = null) {
     return {
       mode: 'home',
       dark: isDarkMode(),
+      acrylic: isAcrylicActive(),
       shortcut: shortcutLabel,
       placeholder: usageStore?.getPrefs().placeholder || 'Hi, Orbit',
       pinned: pinnedItems,
@@ -826,6 +873,7 @@ function searchEntries(rawQuery = '', attachment = null) {
   return {
     mode: 'search',
     dark: isDarkMode(),
+    acrylic: isAcrylicActive(),
     shortcut: shortcutLabel,
     placeholder: usageStore?.getPrefs().placeholder || 'Hi, Orbit',
     rows,
@@ -1083,7 +1131,7 @@ function ensureSuperPanelWindow() {
     alwaysOnTop: true,
     skipTaskbar: true,
     show: false,
-    backgroundColor: getWindowBg(),
+    ...getGlassWindowOptions(),
     webPreferences: {
       preload: path.join(__dirname, 'superpanel-preload.cjs'),
       contextIsolation: true,
@@ -1194,6 +1242,268 @@ async function triggerShortcutTarget(targetId) {
   if (item.type === 'app') {
     usageStore?.record(item.id)
     await launchDesktopApp(item)
+  }
+}
+
+// ===== uTools 8.0.2 Desktop Floating Ball (with 30-min temporary hide auto-restore) =====
+function clearFloatBallTimer() {
+  if (floatBallRestoreTimer) {
+    clearTimeout(floatBallRestoreTimer)
+    floatBallRestoreTimer = null
+  }
+}
+
+function ensureFloatBallWindow() {
+  if (floatBallWin && !floatBallWin.isDestroyed()) return floatBallWin
+  const { workArea } = screen.getPrimaryDisplay()
+  const saved = usageStore?.getPrefs().floatBallPos
+  const x = Number.isFinite(saved?.x) ? saved.x : workArea.x + workArea.width - 78
+  const y = Number.isFinite(saved?.y) ? saved.y : workArea.y + Math.round(workArea.height * 0.42)
+  floatBallWin = new BrowserWindow({
+    x,
+    y,
+    width: 56,
+    height: 56,
+    frame: false,
+    transparent: true,
+    resizable: false,
+    alwaysOnTop: true,
+    skipTaskbar: true,
+    hasShadow: false,
+    show: false,
+    webPreferences: {
+      preload: path.join(__dirname, 'floatball-preload.cjs'),
+      contextIsolation: true,
+      sandbox: true
+    }
+  })
+  floatBallWin.on('closed', () => { floatBallWin = null })
+  floatBallWin.webContents.once('did-finish-load', () => {
+    floatBallWin?.webContents.send('floatball:theme', isDarkMode())
+  })
+  floatBallWin.loadFile(path.join(__dirname, 'floatball.html')).catch(console.warn)
+  return floatBallWin
+}
+
+function syncFloatBall() {
+  clearFloatBallTimer()
+  const prefs = usageStore ? usageStore.getPrefs() : {}
+  if (!prefs.floatBallEnabled) {
+    if (floatBallWin && !floatBallWin.isDestroyed()) floatBallWin.hide()
+    return
+  }
+  const hiddenUntil = Number(prefs.floatBallHiddenUntil || 0)
+  const remaining = hiddenUntil - Date.now()
+  if (remaining > 1000) {
+    if (floatBallWin && !floatBallWin.isDestroyed()) floatBallWin.hide()
+    floatBallRestoreTimer = setTimeout(() => {
+      usageStore?.updatePrefs({ floatBallHiddenUntil: 0 })
+      syncFloatBall()
+    }, remaining)
+    if (typeof floatBallRestoreTimer.unref === 'function') floatBallRestoreTimer.unref()
+    return
+  }
+  if (hiddenUntil) usageStore?.updatePrefs({ floatBallHiddenUntil: 0 })
+  const fb = ensureFloatBallWindow()
+  if (!fb.isVisible()) fb.showInactive()
+}
+
+function hideFloatBallTemporarily(minutes = 30) {
+  const until = Date.now() + minutes * 60_000
+  usageStore?.updatePrefs({ floatBallHiddenUntil: until })
+  syncFloatBall()
+  if (Notification.isSupported()) {
+    new Notification({ title: 'Orbit 悬浮球', body: `悬浮球已隐藏，将在 ${minutes} 分钟后自动恢复` }).show()
+  }
+}
+
+// ===== uTools 8.0 Local MCP Server (AI Agent Connection) =====
+function collectMcpTools() {
+  const list = [
+    {
+      name: 'orbit_search',
+      description: '在 Orbit 启动器中搜索应用、插件与本地启动项（支持中文拼音与首字母）',
+      inputSchema: {
+        type: 'object',
+        properties: { query: { type: 'string', description: '搜索关键词或拼音' } },
+        required: ['query']
+      }
+    },
+    {
+      name: 'orbit_list_plugins',
+      description: '列出 Orbit 中所有已安装插件及其功能指令',
+      inputSchema: { type: 'object', properties: {} }
+    },
+    {
+      name: 'orbit_open_plugin',
+      description: '打开指定的 Orbit/uTools 插件功能',
+      inputSchema: {
+        type: 'object',
+        properties: {
+          pluginName: { type: 'string', description: '插件名称' },
+          command: { type: 'string', description: '功能指令或 code（可选）' },
+          payload: { type: 'string', description: '传入文本负载（可选）' }
+        },
+        required: ['pluginName']
+      }
+    },
+    {
+      name: 'orbit_clipboard_list',
+      description: '读取 Orbit 最近记录的剪贴板文本历史',
+      inputSchema: {
+        type: 'object',
+        properties: { limit: { type: 'number', description: '返回条数上限（默认 10）' } }
+      }
+    },
+    {
+      name: 'orbit_clear_background',
+      description: '执行 clear 指令清理所有后台驻留插件并释放内存',
+      inputSchema: { type: 'object', properties: {} }
+    }
+  ]
+
+  const disabledSet = new Set(usageStore ? usageStore.getDisabledPlugins() : [])
+  const seen = new Set(list.map(t => t.name))
+  for (const plugin of plugins) {
+    if (plugin.isManager || disabledSet.has(plugin.id)) continue
+    const toolNames = [...new Set([...(plugin.tools || []), ...(registeredTools.get(plugin.id) || [])])]
+    for (const toolName of toolNames) {
+      if (seen.has(toolName)) continue
+      seen.add(toolName)
+      list.push({
+        name: toolName,
+        description: `[${plugin.name}] ${plugin.description || toolName}`,
+        pluginId: plugin.id,
+        inputSchema: { type: 'object', properties: {} }
+      })
+    }
+  }
+  return list
+}
+
+function invokePluginWebContentsTool(wc, name, args) {
+  return new Promise((resolve, reject) => {
+    const callId = nextToolCallId++
+    const timer = setTimeout(() => {
+      pendingToolCalls.delete(callId)
+      reject(new Error(`Plugin tool "${name}" timed out after 15s`))
+    }, 15_000)
+    pendingToolCalls.set(callId, {
+      resolve: val => { clearTimeout(timer); resolve(val) },
+      reject: err => { clearTimeout(timer); reject(err) }
+    })
+    wc.send('orbit:invoke-tool', { callId, name, args })
+  })
+}
+
+async function invokeMcpTool(name, args = {}) {
+  if (name === 'orbit_search') {
+    const res = searchEntries(String(args.query || ''), null)
+    return {
+      rows: (res.rows || []).map(i => ({ id: i.id, label: i.label, hint: i.hint })),
+      best: (res.best || []).slice(0, 10).map(i => ({ id: i.id, label: i.label, hint: i.hint, type: i.type }))
+    }
+  }
+  if (name === 'orbit_list_plugins') {
+    return plugins.map(p => ({
+      id: p.id,
+      name: p.name,
+      version: p.version,
+      description: p.description,
+      features: getAllPluginFeatures(p).map(f => ({ code: f.code, commands: f.commands }))
+    }))
+  }
+  if (name === 'orbit_open_plugin') {
+    const pName = String(args.pluginName || '').toLowerCase()
+    const targetPlugin = plugins.find(p => p.name.toLowerCase() === pName || p.name.toLowerCase().includes(pName))
+    if (!targetPlugin) throw new Error(`未找到插件：${args.pluginName}`)
+    const feats = getAllPluginFeatures(targetPlugin)
+    const cmd = args.command ? String(args.command).toLowerCase() : ''
+    const feat = (cmd && feats.find(f => f.code.toLowerCase() === cmd || f.commands.some(c => c.toLowerCase() === cmd))) || feats[0]
+    if (!feat) throw new Error(`插件 ${targetPlugin.name} 没有可打开的功能`)
+    showWindow()
+    await openPlugin(targetPlugin, feat, 'text', args.payload !== undefined ? String(args.payload) : (feat.commands[0] || ''))
+    return { opened: targetPlugin.name, feature: feat.code }
+  }
+  if (name === 'orbit_clipboard_list') {
+    const limit = Math.max(1, Math.min(50, Number(args.limit) || 10))
+    return history.slice(0, limit).map(h => ({ text: h.text, pinned: h.pinned, copiedAt: h.copiedAt }))
+  }
+  if (name === 'orbit_clear_background') {
+    const killed = clearBackgroundPlugins(false)
+    return { cleared: killed }
+  }
+
+  // Dispatch to plugin-registered tool handler
+  const meta = collectMcpTools().find(t => t.name === name && t.pluginId)
+  if (!meta) throw new Error(`Unknown MCP tool: ${name}`)
+  const plugin = plugins.find(p => p.id === meta.pluginId)
+  if (!plugin) throw new Error(`Plugin for tool "${name}" is not loaded`)
+
+  let wc = null
+  if (active?.plugin.id === plugin.id && !active.view.webContents.isDestroyed()) {
+    wc = active.view.webContents
+  } else if (backgroundPlugins.has(plugin.id) && !backgroundPlugins.get(plugin.id).view.webContents.isDestroyed()) {
+    wc = backgroundPlugins.get(plugin.id).view.webContents
+  } else {
+    for (const det of detachedWindows.values()) {
+      if (det.plugin.id === plugin.id && !det.view.webContents.isDestroyed()) {
+        wc = det.view.webContents
+        break
+      }
+    }
+  }
+  if (!wc) {
+    await openPlugin(plugin, plugin.features[0], 'text', '')
+    await new Promise(r => setTimeout(r, 300))
+    wc = active?.plugin.id === plugin.id ? active.view.webContents : null
+  }
+  if (!wc || wc.isDestroyed()) throw new Error(`Failed to activate plugin "${plugin.name}" for tool "${name}"`)
+  return await invokePluginWebContentsTool(wc, name, args)
+}
+
+async function syncMcpServer() {
+  if (!mcpServer) {
+    mcpServer = new LocalMcpServer({
+      getTools: () => collectMcpTools(),
+      callTool: (name, args) => invokeMcpTool(name, args)
+    })
+  }
+  const prefs = usageStore ? usageStore.getPrefs() : {}
+  if (prefs.mcpEnabled) {
+    return await mcpServer.start(Number(prefs.mcpPort) || DEFAULT_MCP_PORT)
+  }
+  return await mcpServer.stop()
+}
+
+// ===== uTools 8.0 Plugin Task Scheduler =====
+async function executeScheduledTask(task) {
+  if (task.pluginId) {
+    const plugin = plugins.find(p => p.id === task.pluginId)
+    if (!plugin) throw new Error('目标插件未安装')
+    const info = { id: task.id, name: task.name, payload: task.payload ?? '' }
+    if (active?.plugin.id === plugin.id && !active.view.webContents.isDestroyed()) {
+      active.view.webContents.send('orbit:schedule-trigger', info)
+      return
+    }
+    const bg = backgroundPlugins.get(plugin.id)
+    if (bg && !bg.view.webContents.isDestroyed()) {
+      bg.view.webContents.send('orbit:schedule-trigger', info)
+      return
+    }
+    const feat = plugin.features[0]
+    if (feat) {
+      await openPlugin(plugin, feat, 'schedule', task.payload ?? '')
+      setTimeout(() => {
+        if (active?.plugin.id === plugin.id && !active.view.webContents.isDestroyed()) {
+          active.view.webContents.send('orbit:schedule-trigger', info)
+        }
+      }, 350).unref()
+    }
+    return
+  }
+  if (task.targetId) {
+    await triggerShortcutTarget(task.targetId)
   }
 }
 
@@ -1516,8 +1826,36 @@ function handlePluginApiSync(owner, event, method, payload) {
       return app.getVersion()
     case 'getPath':
       try { return app.getPath(String(payload)) } catch { return '' }
+    case 'getPluginLocalDataPath': {
+      const dir = path.join(app.getPath('userData'), 'plugin-data', owner.plugin.id)
+      fs.mkdirSync(dir, { recursive: true })
+      return dir
+    }
+    case 'getPluginTempPath': {
+      const dir = path.join(app.getPath('temp'), 'orbit-plugin', owner.plugin.id)
+      fs.mkdirSync(dir, { recursive: true })
+      return dir
+    }
     case 'getFileIcon':
       return ''
+    case 'getSchedules':
+      return usageStore ? usageStore.getSchedules(owner.plugin.id) : []
+    case 'removeSchedule': {
+      if (typeof payload !== 'string' || !usageStore) return false
+      const own = usageStore.getSchedules(owner.plugin.id).some(s => s.id === payload)
+      return own ? usageStore.removeSchedule(payload) : false
+    }
+    case 'getCmdHotKey': {
+      if (!usageStore || typeof payload !== 'string') return ''
+      const feat = getAllPluginFeatures(owner.plugin).find(f => f.code === payload || f.commands.includes(payload) || f.label === payload)
+      if (!feat) return ''
+      const targetId = `plugin:${owner.plugin.id}:${feat.code}`
+      const match = usageStore.getShortcuts().find(s => s.enabled !== false && s.targetId === targetId)
+      return match ? match.accelerator : ''
+    }
+    case 'redirectHotKeySetting':
+      setImmediate(() => openManager('shortcuts'))
+      return true
     case 'copyText':
       if (typeof payload !== 'string' || payload.length > 5_000_000) return false
       writeClipboard(payload)
@@ -1789,6 +2127,15 @@ function wireIPC() {
       registeredTools.get(owner.plugin.id)?.delete(payload)
       return
     }
+    if (method === 'toolCallResult') {
+      const pending = pendingToolCalls.get(payload?.callId)
+      if (pending) {
+        pendingToolCalls.delete(payload.callId)
+        if (payload.ok) pending.resolve(payload.result)
+        else pending.reject(new Error(payload.error || 'Tool call failed'))
+      }
+      return
+    }
     if (method === 'hideMainWindow' && payload === false) {
       if (win && !win.isDestroyed()) win.hide()
       return
@@ -1816,6 +2163,39 @@ function wireIPC() {
         const sources = await desktopCapturer.getSources({ types: ['screen'], thumbnailSize: { width: 1920, height: 1080 } })
         return sources[0]?.thumbnail?.toDataURL() || null
       }
+      case 'captureDisplay': {
+        const sources = await desktopCapturer.getSources({ types: ['screen'], thumbnailSize: { width: 1920, height: 1080 } })
+        const matched = payload ? sources.find(s => String(s.display_id) === String(payload)) : sources[0]
+        return (matched || sources[0])?.thumbnail?.toDataURL() || null
+      }
+      case 'getFileIconAsync': {
+        if (typeof payload !== 'string' || !payload) return ''
+        try {
+          const img = await app.getFileIcon(payload, { size: 'normal' })
+          return img && !img.isEmpty() ? img.toDataURL() : ''
+        } catch {
+          return ''
+        }
+      }
+      case 'requestSchedule': {
+        if (!payload || typeof payload !== 'object' || !usageStore) return null
+        const cron = typeof payload.cron === 'string' ? payload.cron.trim() : ''
+        const intervalMinutes = Number(payload.intervalMinutes || 0)
+        if (cron && !validateCron(cron)) throw new Error('无效的 5 段 Cron 表达式')
+        if (!cron && (!Number.isFinite(intervalMinutes) || intervalMinutes <= 0)) {
+          throw new Error('请提供有效的 cron 表达式或 intervalMinutes')
+        }
+        return usageStore.upsertSchedule({
+          name: String(payload.name || payload.label || owner.plugin.name),
+          pluginId: owner.plugin.id,
+          cron,
+          intervalMinutes,
+          payload: payload.payload ?? '',
+          enabled: true
+        })
+      }
+      case 'mcpSendProgress':
+        return true
       case 'pluginBrowserWindowInvoke': {
         const child = childWindows.get(payload?.id)
         if (!child || child.plugin.id !== owner.plugin.id || child.childWin.isDestroyed()) return null
@@ -2020,6 +2400,15 @@ function wireIPC() {
       return null
     }
 
+    if (id === 'native:floatball') {
+      const next = !usageStore.getPrefs().floatBallEnabled
+      usageStore.updatePrefs({ floatBallEnabled: next, floatBallHiddenUntil: 0 })
+      syncFloatBall()
+      rebuildCatalog()
+      notifyChange()
+      return { message: next ? '已开启桌面悬浮球' : '已关闭桌面悬浮球' }
+    }
+
     if (id === 'native:clear-clipboard') {
       const kept = history.filter(h => h.pinned)
       const cleared = history.length - kept.length
@@ -2167,6 +2556,45 @@ function wireIPC() {
     }
 
     return null
+  })
+
+  // Floating Ball IPCs
+  const fromFloatBall = event => floatBallWin && !floatBallWin.isDestroyed() && event.sender === floatBallWin.webContents
+  ipcMain.on('floatball:toggle-main', event => {
+    if (fromFloatBall(event)) toggleWindow()
+  })
+  ipcMain.on('floatball:move-by', (event, { dx, dy }) => {
+    if (!fromFloatBall(event) || !Number.isFinite(dx) || !Number.isFinite(dy)) return
+    const [x, y] = floatBallWin.getPosition()
+    floatBallWin.setPosition(Math.round(x + dx), Math.round(y + dy))
+  })
+  ipcMain.on('floatball:move-end', event => {
+    if (!fromFloatBall(event)) return
+    const [x, y] = floatBallWin.getPosition()
+    usageStore?.updatePrefs({ floatBallPos: { x, y } })
+  })
+  ipcMain.on('floatball:drop-files', (event, paths) => {
+    if (!fromFloatBall(event) || !Array.isArray(paths)) return
+    const resolved = resolveFileInfos(paths)
+    if (resolved.length) showWindow({ attachment: { type: 'files', data: resolved } })
+  })
+  ipcMain.on('floatball:menu', event => {
+    if (!fromFloatBall(event)) return
+    Menu.buildFromTemplate([
+      { label: '呼出 Orbit 主框', click: () => showWindow() },
+      { label: '呼出超级面板', click: () => { showSuperPanel().catch(console.warn) } },
+      { type: 'separator' },
+      { label: '隐藏 30 分钟后自动恢复', click: () => hideFloatBallTemporarily(30) },
+      {
+        label: '关闭悬浮球',
+        click: () => {
+          usageStore?.updatePrefs({ floatBallEnabled: false, floatBallHiddenUntil: 0 })
+          syncFloatBall()
+          rebuildCatalog()
+          notifyChange()
+        }
+      }
+    ]).popup({ window: floatBallWin })
   })
 
   // Super Panel IPCs
@@ -2344,15 +2772,18 @@ function wireIPC() {
         active: registeredCustomShortcuts.has(s.id)
       })),
       localOpen: usageStore.getLocalOpen(),
+      schedules: usageStore.getSchedules(),
+      mcpStatus: mcpServer ? mcpServer.getStatus() : { running: false, port: usageStore.getPrefs().mcpPort || DEFAULT_MCP_PORT, endpoint: '', lastError: null, requestCount: 0 },
+      mcpTools: collectMcpTools(),
       allCommandTargets,
       plugins: pluginsState
     }
   })
 
-  ipcMain.handle('manager:update-prefs', (event, patch) => {
+  ipcMain.handle('manager:update-prefs', async (event, patch) => {
     if (!isManagerSender(event) || !patch || typeof patch !== 'object') return null
     const next = usageStore.updatePrefs(patch)
-    if ('theme' in patch) applyThemeEverywhere()
+    if ('theme' in patch || 'acrylic' in patch) applyThemeEverywhere()
     if ('hotkey' in patch || 'superPanelHotkey' in patch || 'superPanelEnabled' in patch) {
       registerGlobalHotkey(next.hotkey)
     }
@@ -2363,6 +2794,13 @@ function wireIPC() {
     if ('keepPluginsAlive' in patch && next.keepPluginsAlive === false) {
       clearBackgroundPlugins(false)
     }
+    if ('floatBallEnabled' in patch || 'floatBallHiddenUntil' in patch) {
+      syncFloatBall()
+    }
+    let mcpStatus = mcpServer ? mcpServer.getStatus() : null
+    if ('mcpEnabled' in patch || 'mcpPort' in patch) {
+      mcpStatus = await syncMcpServer()
+    }
     rebuildCatalog()
     notifyChange()
     return {
@@ -2370,8 +2808,32 @@ function wireIPC() {
       shortcut: shortcutLabel,
       registeredHotkey,
       superPanelShortcut: superPanelShortcutLabel,
-      registeredSuperPanelHotkey
+      registeredSuperPanelHotkey,
+      mcpStatus
     }
+  })
+
+  ipcMain.handle('manager:upsert-schedule', (event, task) => {
+    if (!isManagerSender(event) || !task) return null
+    if (task.cron && !validateCron(task.cron)) throw new Error('无效的 5 段 Cron 表达式（示例：*/10 * * * *）')
+    return usageStore.upsertSchedule(task)
+  })
+
+  ipcMain.handle('manager:remove-schedule', (event, id) => (
+    isManagerSender(event) && typeof id === 'string' ? usageStore.removeSchedule(id) : false
+  ))
+
+  ipcMain.handle('manager:run-schedule', async (event, id) => {
+    if (!isManagerSender(event) || typeof id !== 'string') return null
+    const task = usageStore.getSchedules().find(s => s.id === id)
+    if (!task || !scheduler) return null
+    return await scheduler.runTask(task)
+  })
+
+  ipcMain.handle('manager:hide-floatball-30m', event => {
+    if (!isManagerSender(event)) return false
+    hideFloatBallTemporarily(30)
+    return true
   })
 
   ipcMain.handle('manager:toggle-plugin-enabled', (event, pluginId, enabled) => {
@@ -2645,7 +3107,7 @@ async function start() {
     show: false,
     alwaysOnTop: true,
     skipTaskbar: true,
-    backgroundColor: getWindowBg(),
+    ...getGlassWindowOptions(),
     icon,
     webPreferences: {
       preload: path.join(__dirname, 'bridge.cjs'),
@@ -2685,6 +3147,15 @@ async function start() {
   tray.setContextMenu(Menu.buildFromTemplate([
     { label: `呼出 Orbit (${shortcutLabel || 'Alt Space'})`, click: () => showWindow() },
     { label: `呼出超级面板 (${superPanelShortcutLabel || 'Alt Q'})`, click: () => { showSuperPanel().catch(console.warn) } },
+    {
+      label: '显示 / 隐藏悬浮球',
+      click: () => {
+        const next = !usageStore.getPrefs().floatBallEnabled
+        usageStore.updatePrefs({ floatBallEnabled: next, floatBallHiddenUntil: 0 })
+        syncFloatBall()
+        rebuildCatalog()
+      }
+    },
     { label: '管理中心 / 设置', click: () => { showWindow(); openManager('settings') } },
     { label: '清理后台驻留插件 (clear)', click: () => clearBackgroundPlugins(false) },
     {
@@ -2703,6 +3174,15 @@ async function start() {
   ]))
   tray.on('click', toggleWindow)
 
+  scheduler = new PluginScheduler({
+    getTasks: () => usageStore.getSchedules(),
+    onRunTask: task => executeScheduledTask(task),
+    onTaskUpdated: (id, patch) => usageStore.updateScheduleRun(id, patch)
+  })
+  scheduler.start()
+  syncFloatBall()
+  syncMcpServer().catch(console.warn)
+
   if (recording) {
     readClipboard().then(text => { lastCopy = text || '' }).catch(() => {})
   }
@@ -2711,7 +3191,12 @@ async function start() {
 }
 
 if (app.requestSingleInstanceLock()) {
-  app.on('before-quit', () => { quitting = true })
+  app.on('before-quit', () => {
+    quitting = true
+    scheduler?.stop()
+    clearFloatBallTimer()
+    mcpServer?.stop().catch(() => {})
+  })
   app.on('will-quit', () => globalShortcut.unregisterAll())
   app.on('second-instance', () => { if (win) showWindow() })
   app.on('activate', () => { if (win) showWindow() })

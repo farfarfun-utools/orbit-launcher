@@ -18,7 +18,13 @@ Orbit 是一个基于 REA 静态分析重构、采用 **Electron + Rust (`napi-r
   - **完整 `window.utools` API**：涵盖生命周期（`onPluginReady` / `onPluginEnter` / `onPluginOut` / `onPluginDetach` / `onMainPush`）、窗口与子输入框（`setExpendHeight` / `setSubInput*` / `createBrowserWindow` / `sendToParent`）、数据库（`db` + `db.promises` + 附件 `postAttachment`/`getAttachment` + `dbStorage` + `dbCryptoStorage`）、对话框、系统与屏幕信息、剪贴板、`redirect`、`setFeature`/`removeFeature`/`getFeatures` 及 `registerTool`。
 - **超级面板（Super Panel）**：通过全局快捷键（默认 `Alt+Q`，可自定义）或托盘菜单在鼠标光标处呼出上下文超级面板，自动识别剪贴板文本/图片/文件、活动窗口、当前 Finder/Explorer 目录与浏览器 URL，自动匹配支持插件、实时计算、网页搜索、一键「加入本地启动」，并支持将任意指令固定到超级面板。
 - **后台保活与 `clear` 指令**：插件退出后默认在后台驻留缓存（二次打开 0ms 秒开），随时可在主框输入 `clear` 一键清理全部后台插件释放内存，或在管理中心按插件单独控制是否保活与结束进程；同时内置 `重启 Orbit`、`退出 Orbit`、`清空剪贴板历史`、`锁定屏幕` 与 `本机 IP` 等常用原生指令。
-- **完整 7 标签管理中心**：点击顶栏右侧 Orbit 图标或搜索「插件管理 / 本地启动 / 全局快捷键 / 超级面板设置 / 我的数据 / 设置 / 所有功能」即可打开：
+- **完整对齐 uTools 8.0.2 新特性**：
+  - **窗口毛玻璃质感**：支持 macOS `vibrancy` 与 Windows 11 `acrylic` 半透明毛玻璃主搜索框与超级面板（可在设置开关）。
+  - **本地 MCP 服务（AI Agent 连接）**：内置本地回环 HTTP MCP Server（默认端口 `33128`，支持自定义端口），可将 Orbit 内置工具及所有插件注册的 `tools` / `utools.registerTool()` 直接暴露给外部 AI Agent 调用。
+  - **桌面悬浮球（8.0.2 更新）**：可拖拽、点击呼出主框、拖拽文件直达匹配，支持右键「隐藏 30 分钟后自动恢复」。
+  - **插件定时任务（8.0 新增）**：内置 5 段 Cron 与间隔周期调度器，支持管理中心可视化配置及插件 `utools.requestSchedule()` / `utools.onScheduleTrigger()` API。
+  - **8.0.2 完整开发者 API**：补齐 `File.prototype.path` Electron 兼容层、`getPluginLocalDataPath`、`getPluginTempPath`、`captureDisplay`、`getFileIconAsync`、`getCopiedFiles`、`getCmdHotKey`、`redirectHotKeySetting`、`requestSchedule`、`getSchedules`、`removeSchedule`。
+- **完整 9 标签管理中心**：点击顶栏右侧 Orbit 图标或搜索「插件管理 / 本地启动 / 全局快捷键 / 超级面板设置 / 定时任务 / AI Agent 连接 / 我的数据 / 设置 / 所有功能」即可打开：
   - **已安装插件**：支持安装 **`.upx`（Gzip+ASAR）**、**`.zip`**、单个 `plugin.json` 或批量扫描目录导入，支持启停插件、单独开关后台保活、查看运行中进程并一键结束。
   - **本地启动（Local Open）**：将本地文件、目录或常用网址与别名关键词加入主搜索框（也可直接拖拽文件到主框一键加入）。
   - **全局快捷键**：按键录制并绑定任意全局快捷键到指定插件指令、`clear` 或超级面板。
@@ -89,6 +95,7 @@ Orbit 的窗口交互、插件会话预加载模型、分离窗口设计与 `win
   - REA 应用分析证据：`ev_a8cb152e742051f7f160daa3e3a866211367d9e3cc071d51c8012bb6e2a15865`（归档 SHA-256：`6914172d36bdd04daa725d22a2f4677f43a28b173d25bec7cc52e3ab2d498a49`）
   - REA Electron Fuses 证据：`ev_74bfe38ab3d586f081ab24be223d750fd8c27495f2bf8ec983c30c00c83dd128`（二进制 SHA-256：`361acca89a56d047ced1023774038832381f2d362a5327b12210891e34641321`）
   - 静态观察到的核心架构事实：主窗口初始尺寸 `800×56`、展开插件默认高度 `600`、浅/深色背景 `#f4f4f4` / `#303133`；每个插件通过独立 Session `setPreloads(["apisdk.js"])` 经统一 `plugin.api` IPC 暴露 `window.utools`，再加载插件 `preload.js`；支持 `detachPlugin` 独立 56px 顶栏窗口、`createBrowserWindow` 代理窗口对象、`db`/`db.promises`/`dbStorage`/`dbCryptoStorage` 及 `registerTool`。
-- **uTools 8.0.2 Linux amd64 (`app.asar`)**：
-  - 先前记录的 REA 证据：`ev_f287c9179cb9e92fd1276ab7543c16ae299be9efba4f5607b5a6af5aa3de61cf` 与 V8 缓存证据 `ev_43f6d4df3efe9b502a41120d237e4b9edfc49a26823ceac8287cd0708236f3c7`。
+- **uTools 8.0.2 Linux amd64 (`utools_8.0.2_amd64.deb` + `app.asar`)**：
+  - 安装包 SHA-256：`3904b1081ae0562cd1ae4c3f3d33592521f3a9001f72392b5b0228cde3c23056`；先前 REA 证据：`ev_f287c9179cb9e92fd1276ab7543c16ae299be9efba4f5607b5a6af5aa3de61cf` 与 V8 缓存证据 `ev_43f6d4df3efe9b502a41120d237e4b9edfc49a26823ceac8287cd0708236f3c7`。
+  - 直接核对 8.0.2 `dist/apisdk.js`、`dist/topdot/index.html`、`dist/schedule/index.html`、`dist/plugins/ffffffff/plugin.json` 与 `dist/index.js` 样式（`#2B2B2B` 主输入文字、毛玻璃背景、`File.prototype.path` 兼容、`onScheduleTrigger` / `requestSchedule` / `getPluginLocalDataPath` / `captureDisplay` / `getFileIconAsync` / `getCopiedFiles` / `getCmdHotKey` / 悬浮球 30 分钟隐藏自动恢复）。
 - 云端账号、云同步、在线插件市场、付费与闭源原生扩展模块不在本项目的本地开源实现范围内。

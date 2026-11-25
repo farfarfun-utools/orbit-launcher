@@ -1,7 +1,7 @@
 {
   "pluginName": "管理中心",
-  "version": "1.2.0",
-  "description": "Orbit 内置插件管理、本地启动、全局快捷键、超级面板、我的数据与偏好设置",
+  "version": "8.0.2",
+  "description": "Orbit 管理中心：已安装插件、本地启动、全局快捷键、超级面板、定时任务、AI Agent (MCP)、我的数据与偏好设置",
   "main": "index.html",
   "preload": "preload.js",
   "pluginSetting": {
@@ -29,13 +29,23 @@
       "cmds": ["超级面板设置", "superpanel"]
     },
     {
+      "code": "schedules",
+      "explain": "管理插件定时任务（支持 5 段 Cron 与间隔周期调度）",
+      "cmds": ["定时任务", "计划任务", "schedule", "schedules"]
+    },
+    {
+      "code": "mcp",
+      "explain": "开启本地 MCP 服务，让外部 AI Agent 调用 Orbit 与插件工具",
+      "cmds": ["AI Agent 连接", "MCP", "mcp"]
+    },
+    {
       "code": "data",
       "explain": "查看各插件本地数据库统计并按需清理数据",
       "cmds": ["我的数据", "插件数据", "data"]
     },
     {
       "code": "settings",
-      "explain": "外观主题、主呼出键、后台保活与 Rust 原生引擎设置",
+      "explain": "外观主题、毛玻璃质感、桌面悬浮球、主呼出键、后台保活与 Rust 原生引擎",
       "cmds": ["设置", "偏好设置", "settings"]
     },
     {

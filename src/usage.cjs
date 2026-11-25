@@ -12,7 +12,13 @@ const DEFAULT_PREFS = Object.freeze({
   hideOnBlur: true,
   clipboardAutoStart: true,
   keepPluginsAlive: true,       // keep closed plugins warm in background until `clear`
-  placeholder: 'Hi, Orbit'
+  placeholder: 'Hi, Orbit',
+  acrylic: true,                // uTools 8.0 macOS vibrancy / Windows 11 acrylic glass
+  mcpEnabled: false,            // uTools 8.0 local MCP Server for AI Agents
+  mcpPort: 33128,
+  floatBallEnabled: false,      // uTools 8.0.2 desktop floating ball
+  floatBallPos: null,
+  floatBallHiddenUntil: 0       // timestamp for 30-min temporary hide auto-restore
 })
 
 class UsageStore {
@@ -26,6 +32,7 @@ class UsageStore {
       noKeepAlivePlugins: [],
       shortcuts: [],            // [{ id, accelerator, targetId, label, enabled }]
       localOpen: [],            // [{ id, name, target, keywords, isUrl }]
+      schedules: [],            // [{ id, name, pluginId, targetId, cron, intervalMinutes, payload, enabled, lastRunAt, lastStatus, runCount }]
       prefs: { ...DEFAULT_PREFS }
     }
     this._load()
@@ -61,6 +68,11 @@ class UsageStore {
             item && typeof item.id === 'string' && typeof item.name === 'string' && typeof item.target === 'string'
           ))
         }
+        if (Array.isArray(parsed.schedules)) {
+          this.data.schedules = parsed.schedules.filter(item => (
+            item && typeof item.id === 'string' && typeof item.name === 'string'
+          ))
+        }
         if (parsed.prefs && typeof parsed.prefs === 'object') {
           this.data.prefs = { ...DEFAULT_PREFS, ...parsed.prefs }
         }
@@ -74,6 +86,7 @@ class UsageStore {
         noKeepAlivePlugins: [],
         shortcuts: [],
         localOpen: [],
+        schedules: [],
         prefs: { ...DEFAULT_PREFS }
       }
     }
@@ -250,6 +263,58 @@ class UsageStore {
     const before = this.data.localOpen.length
     this.data.localOpen = this.data.localOpen.filter(item => item.id !== id)
     if (this.data.localOpen.length !== before) {
+      this._save()
+      return true
+    }
+    return false
+  }
+
+  getSchedules(pluginId = null) {
+    const list = pluginId
+      ? this.data.schedules.filter(s => s.pluginId === pluginId)
+      : this.data.schedules
+    return list.map(s => ({ ...s }))
+  }
+
+  upsertSchedule(task) {
+    if (!task || typeof task.name !== 'string' || !task.name.trim()) return null
+    const id = task.id || `sch:${Date.now().toString(36)}:${Math.random().toString(36).slice(2, 6)}`
+    const idx = this.data.schedules.findIndex(s => s.id === id)
+    const prev = idx !== -1 ? this.data.schedules[idx] : {}
+    const record = {
+      id,
+      name: task.name.trim(),
+      pluginId: typeof task.pluginId === 'string' ? task.pluginId : (prev.pluginId || ''),
+      targetId: typeof task.targetId === 'string' ? task.targetId : (prev.targetId || ''),
+      cron: typeof task.cron === 'string' ? task.cron.trim() : (prev.cron || ''),
+      intervalMinutes: Number.isFinite(Number(task.intervalMinutes)) && Number(task.intervalMinutes) > 0
+        ? Number(task.intervalMinutes)
+        : (prev.intervalMinutes || 0),
+      payload: task.payload !== undefined ? task.payload : (prev.payload ?? ''),
+      enabled: task.enabled !== false,
+      lastRunAt: prev.lastRunAt || 0,
+      lastStatus: prev.lastStatus || '',
+      runCount: prev.runCount || 0
+    }
+    if (!record.cron && !record.intervalMinutes) return null
+    if (idx !== -1) this.data.schedules[idx] = record
+    else this.data.schedules.push(record)
+    this._save()
+    return { ...record }
+  }
+
+  updateScheduleRun(id, patch) {
+    const item = this.data.schedules.find(s => s.id === id)
+    if (!item || !patch) return false
+    Object.assign(item, patch)
+    this._save()
+    return true
+  }
+
+  removeSchedule(id) {
+    const before = this.data.schedules.length
+    this.data.schedules = this.data.schedules.filter(s => s.id !== id)
+    if (this.data.schedules.length !== before) {
       this._save()
       return true
     }
