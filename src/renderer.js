@@ -1,48 +1,107 @@
-const $ = id => document.getElementById(id)
-const query = $('query')
-const clearQueryBtn = $('clear-query')
-const results = $('results')
-const status = $('status')
-const pinBtn = $('pin')
-const filters = [...document.querySelectorAll('[data-filter]')]
-const filterOrder = filters.map(btn => btn.dataset.filter)
+'use strict'
 
-const names = { app: '应用', action: '操作', plugin: '插件', url: '网址', copy: '文本', calc: '计算' }
-const symbols = {
+const $ = id => document.getElementById(id)
+const queryInput = $('query')
+const launcherBar = $('launcher-bar')
+const pluginBar = $('plugin-bar')
+const pluginInput = $('plugin-input')
+const panel = $('panel')
+const groupsEl = $('groups')
+const emptyEl = $('empty')
+const toastEl = $('toast')
+const attachChip = $('attach-chip')
+const attachThumb = $('attach-thumb')
+const attachIcon = $('attach-icon')
+const attachLabel = $('attach-label')
+const dropOverlay = $('drop-overlay')
+
+const GRID_COLS = 8
+const GLYPHS = {
   app: '▦',
   calc: '=',
   clipboard: '▤',
-  pin: '⌖',
+  folder: '📁',
+  lock: '🔒',
+  network: '🌐',
   plugin: '◇',
   plus: '+',
   refresh: '↻',
-  trash: '⌫',
+  search: '⌕',
+  settings: '⚙',
   url: '↗'
 }
 
-let matches = []
-let selected = 0
-let filter = 'all'
-let busy = false
 let pluginOpen = false
+let attachment = null
+let navSections = [] // [{ kind: 'rows'|'grid', items: [...] }]
+let flatItems = []   // [{ item, el, sectionIdx, idxInSection }]
+let selectedIndex = 0
+let busy = false
 let refreshSeq = 0
 let toastTimer = null
 
-function statusText(message, mode = 'info', autoClearMs = 0) {
+function setTheme(dark) {
+  document.documentElement.dataset.theme = dark ? 'dark' : 'light'
+}
+
+function showToast(message, isError = false, ms = 2400) {
   clearTimeout(toastTimer)
-  status.textContent = message
-  status.classList.toggle('empty', mode === 'empty')
-  status.classList.toggle('toast', mode === 'toast')
-  status.classList.toggle('error', mode === 'error')
-  status.hidden = !message
-  if (message && autoClearMs > 0) {
-    toastTimer = setTimeout(() => {
-      if (status.textContent === message) {
-        status.hidden = true
-        status.textContent = ''
-      }
-    }, autoClearMs)
+  toastEl.textContent = message
+  toastEl.classList.toggle('error', isError)
+  toastEl.hidden = !message
+  if (message) {
+    panel.hidden = false
+    syncHeight()
+    if (ms > 0) {
+      toastTimer = setTimeout(() => {
+        toastEl.hidden = true
+        toastEl.textContent = ''
+        syncHeight()
+      }, ms)
+    }
   }
+}
+
+function syncHeight() {
+  if (pluginOpen) return
+  if (panel.hidden) {
+    window.orbit.setHeight(56)
+    return
+  }
+  const contentHeight = Math.min(600, Math.ceil(panel.scrollHeight) + 2)
+  window.orbit.setHeight(56 + contentHeight)
+}
+
+function renderAttachmentChip() {
+  if (!attachment) {
+    attachChip.hidden = true
+    attachThumb.hidden = true
+    attachThumb.removeAttribute('src')
+    return
+  }
+  attachChip.hidden = false
+  if (attachment.type === 'img') {
+    attachThumb.src = attachment.data
+    attachThumb.hidden = false
+    attachIcon.textContent = ''
+    attachLabel.textContent = '剪贴板图片'
+  } else if (attachment.type === 'files') {
+    attachThumb.hidden = true
+    attachIcon.textContent = attachment.data[0]?.isDirectory ? '📁' : '📄'
+    attachLabel.textContent = attachment.data.length === 1
+      ? attachment.data[0].name
+      : `${attachment.data[0].name} 等 ${attachment.data.length} 项`
+  } else if (attachment.type === 'text') {
+    attachThumb.hidden = true
+    attachIcon.textContent = '📝'
+    attachLabel.textContent = `文本 (${attachment.data.length} 字)`
+  }
+}
+
+function setAttachment(next) {
+  attachment = next
+  renderAttachmentChip()
+  load()
 }
 
 function appendHighlighted(container, text, ranges) {
@@ -61,187 +120,161 @@ function appendHighlighted(container, text, ranges) {
   if (cursor < text.length) container.append(document.createTextNode(text.slice(cursor)))
 }
 
-function select(index, scroll = true) {
-  if (!matches.length) return
-  results.children[selected]?.setAttribute('aria-selected', 'false')
-  selected = (index + matches.length) % matches.length
-  const option = results.children[selected]
-  option.setAttribute('aria-selected', 'true')
-  query.setAttribute('aria-activedescendant', option.id)
-  if (scroll) option.scrollIntoView({ block: 'nearest' })
+function selectByIndex(nextIdx, scroll = true) {
+  if (!flatItems.length) return
+  flatItems[selectedIndex]?.el.classList.remove('selected')
+  selectedIndex = (nextIdx + flatItems.length) % flatItems.length
+  const target = flatItems[selectedIndex]
+  target.el.classList.add('selected')
+  if (scroll) target.el.scrollIntoView({ block: 'nearest' })
 }
 
-function setFilter(nextFilter) {
-  if (!filterOrder.includes(nextFilter)) return
-  filter = nextFilter
-  filters.forEach(tab => tab.setAttribute('aria-pressed', String(tab.dataset.filter === filter)))
-  load()
-  query.focus()
-}
+function buildGridCell(item, flatIdx) {
+  const cell = document.createElement('div')
+  cell.className = 'grid-cell'
+  cell.title = item.hint ? `${item.label}\n${item.hint}` : item.label
 
-function renderIcon(item) {
-  const icon = document.createElement('span')
-  icon.className = 'option-icon'
-  icon.dataset.icon = item.icon || 'app'
-  icon.setAttribute('aria-hidden', 'true')
-
+  const iconBox = document.createElement('div')
+  iconBox.className = 'cell-icon'
   if (item.iconUrl) {
+    iconBox.classList.add('has-img')
     const img = document.createElement('img')
     img.src = item.iconUrl
     img.alt = ''
     img.decoding = 'async'
     img.addEventListener('error', () => {
       img.remove()
-      icon.textContent = symbols[icon.dataset.icon] || '▦'
+      iconBox.classList.remove('has-img')
+      iconBox.textContent = GLYPHS[item.icon] || '▦'
     })
-    icon.append(img)
+    iconBox.append(img)
   } else {
-    icon.textContent = symbols[icon.dataset.icon] || '▦'
+    iconBox.textContent = GLYPHS[item.icon] || '▦'
   }
-  return icon
+
+  const label = document.createElement('div')
+  label.className = 'cell-label'
+  appendHighlighted(label, item.label, item.ranges)
+
+  cell.append(iconBox, label)
+  if (item.pinned) {
+    const dot = document.createElement('span')
+    dot.className = 'pin-dot'
+    cell.append(dot)
+  }
+
+  cell.addEventListener('pointerenter', () => selectByIndex(flatIdx, false))
+  cell.addEventListener('click', () => executeItem(item))
+  cell.addEventListener('contextmenu', event => {
+    event.preventDefault()
+    window.orbit.showItemMenu(item)
+  })
+  return cell
 }
 
-function buildRowActions(item) {
-  const wrap = document.createElement('span')
-  wrap.className = 'option-actions'
+function buildRow(item, flatIdx) {
+  const row = document.createElement('div')
+  row.className = 'result-row'
 
-  if (item.type === 'copy') {
-    const pin = document.createElement('button')
-    pin.type = 'button'
-    pin.className = 'row-btn'
-    pin.dataset.active = String(Boolean(item.pinned))
-    pin.title = item.pinned ? '取消置顶' : '置顶条目'
-    pin.setAttribute('aria-label', pin.title)
-    pin.textContent = item.pinned ? '已顶' : '置顶'
-    pin.addEventListener('click', async event => {
-      event.stopPropagation()
-      await window.orbit.pinClipboard(item.id)
-      await load()
-    })
+  const glyph = document.createElement('div')
+  glyph.className = 'row-glyph'
+  glyph.textContent = GLYPHS[item.icon] || '↗'
 
-    const del = document.createElement('button')
-    del.type = 'button'
-    del.className = 'row-btn danger'
-    del.title = '删除此条剪贴板记录'
-    del.setAttribute('aria-label', del.title)
-    del.textContent = '删除'
-    del.addEventListener('click', async event => {
-      event.stopPropagation()
-      await window.orbit.deleteClipboard(item.id)
-      await load()
-    })
+  const body = document.createElement('div')
+  body.className = 'row-body'
+  const title = document.createElement('div')
+  title.className = 'row-title'
+  title.textContent = item.label
+  const hint = document.createElement('div')
+  hint.className = 'row-hint'
+  hint.textContent = item.hint || ''
+  body.append(title, hint)
 
-    wrap.append(pin, del)
-    return wrap
-  }
+  const badge = document.createElement('span')
+  badge.className = 'row-badge'
+  badge.textContent = item.type === 'calc' ? '回车复制' : '回车打开'
 
-  if (item.removable && item.manifest) {
-    const remove = document.createElement('button')
-    remove.type = 'button'
-    remove.className = 'row-btn danger'
-    remove.title = '从 Orbit 移除此本地插件'
-    remove.setAttribute('aria-label', remove.title)
-    remove.textContent = '移除'
-    remove.addEventListener('click', async event => {
-      event.stopPropagation()
-      try {
-        await window.orbit.removePlugin(item.manifest)
-        statusText(`已移除插件「${item.label}」`, 'toast', 2600)
-        await load()
-      } catch (error) {
-        statusText(error.message.replace(/^.*?Error: /, ''), 'error')
-      }
-    })
-    wrap.append(remove)
-    return wrap
-  }
-
-  return null
+  row.append(glyph, body, badge)
+  row.addEventListener('pointerenter', () => selectByIndex(flatIdx, false))
+  row.addEventListener('click', () => executeItem(item))
+  return row
 }
 
-function renderList(previousId) {
-  results.replaceChildren(...matches.map((item, index) => {
-    const row = document.createElement('div')
-    row.className = 'option'
-    row.dataset.type = item.type
-    row.id = `result-${index}`
-    row.setAttribute('role', 'option')
-    row.setAttribute('aria-selected', 'false')
+function renderSections(sections, emptyMessage = '') {
+  groupsEl.replaceChildren()
+  navSections = []
+  flatItems = []
 
-    const icon = renderIcon(item)
-    const main = document.createElement('span')
-    main.className = 'option-main'
-    const name = document.createElement('span')
-    name.className = 'option-name'
-    appendHighlighted(name, item.label, item.ranges)
-    main.append(name)
+  for (const sec of sections) {
+    if (!sec.items || !sec.items.length) continue
+    const sectionIdx = navSections.length
+    navSections.push({ kind: sec.kind, count: sec.items.length, start: flatItems.length })
 
-    if (item.hint) {
-      const hint = document.createElement('span')
-      hint.className = 'option-hint'
-      hint.textContent = item.hint
-      main.append(hint)
+    const groupEl = document.createElement('section')
+    groupEl.className = 'group'
+    if (sec.title) {
+      const heading = document.createElement('div')
+      heading.className = 'group-title'
+      heading.textContent = sec.title
+      groupEl.append(heading)
     }
 
-    const tail = document.createElement('span')
-    tail.className = 'option-tail'
-    const actions = buildRowActions(item)
-    if (actions) tail.append(actions)
+    const container = document.createElement('div')
+    container.className = sec.kind === 'rows' ? 'row-list' : 'icon-grid'
 
-    const type = document.createElement('span')
-    type.className = 'option-type'
-    type.textContent = names[item.type] || ''
-    tail.append(type)
+    sec.items.forEach((item, idxInSection) => {
+      const flatIdx = flatItems.length
+      const el = sec.kind === 'rows' ? buildRow(item, flatIdx) : buildGridCell(item, flatIdx)
+      flatItems.push({ item, el, sectionIdx, idxInSection })
+      container.append(el)
+    })
 
-    row.append(icon, main, tail)
-    row.addEventListener('pointerenter', () => select(index, false))
-    row.addEventListener('click', () => run(item))
-    return row
-  }))
+    groupEl.append(container)
+    groupsEl.append(groupEl)
+  }
 
-  selected = 0
-  if (matches.length) {
-    const keepIndex = previousId ? matches.findIndex(item => item.id === previousId) : -1
-    select(keepIndex >= 0 ? keepIndex : 0)
+  selectedIndex = 0
+  if (flatItems.length) {
+    selectByIndex(0, false)
+    emptyEl.hidden = true
+    panel.hidden = false
+  } else if (emptyMessage) {
+    emptyEl.textContent = emptyMessage
+    emptyEl.hidden = false
+    panel.hidden = false
   } else {
-    query.removeAttribute('aria-activedescendant')
+    emptyEl.hidden = true
+    panel.hidden = toastEl.hidden
   }
-  results.hidden = !matches.length
-  query.setAttribute('aria-expanded', String(Boolean(matches.length)))
-  if (!matches.length) {
-    statusText('没有匹配的结果', 'empty')
-  } else if (status.classList.contains('empty')) {
-    statusText('')
-  }
+
+  requestAnimationFrame(syncHeight)
 }
 
-function updatePinUI(isPinned) {
-  pinBtn.setAttribute('aria-pressed', String(Boolean(isPinned)))
-  pinBtn.title = isPinned ? '取消置顶（恢复失焦自动隐藏）' : '置顶窗口（禁用失焦自动隐藏）'
-}
+async function load() {
+  if (pluginOpen) return
+  const seq = ++refreshSeq
+  const res = await window.orbit.search(queryInput.value, attachment)
+  if (seq !== refreshSeq || !res || pluginOpen) return
 
-async function load(preserveSelection = true) {
-  const revision = ++refreshSeq
-  const previousId = preserveSelection ? matches[selected]?.id : null
-  const result = await window.orbit.search(query.value, filter)
-  if (revision !== refreshSeq || !result) return
+  setTheme(res.dark)
 
-  matches = result.matches || []
-  $('shortcut').hidden = !result.shortcut
-  $('shortcut').textContent = result.shortcut || ''
-  updatePinUI(result.pinned)
-
-  if (result.counts) {
-    for (const [key, count] of Object.entries(result.counts)) {
-      const badge = document.querySelector(`[data-count="${key}"]`)
-      if (badge) badge.textContent = count > 0 ? String(count) : ''
-    }
+  if (res.mode === 'home') {
+    const sections = []
+    if (res.pinned?.length) sections.push({ title: '已固定', kind: 'grid', items: res.pinned })
+    if (res.recent?.length) sections.push({ title: '最近使用', kind: 'grid', items: res.recent })
+    if (res.plugins?.length) sections.push({ title: '插件应用', kind: 'grid', items: res.plugins })
+    renderSections(sections, '')
+    return
   }
-  clearQueryBtn.hidden = !query.value
-  renderList(previousId)
+
+  const sections = []
+  if (res.rows?.length) sections.push({ title: '', kind: 'rows', items: res.rows })
+  if (res.best?.length) sections.push({ title: '最佳搜索结果', kind: 'grid', items: res.best })
+  if (res.recommended?.length) sections.push({ title: '匹配推荐', kind: 'grid', items: res.recommended })
+  renderSections(sections, sections.length ? '' : '没有匹配的结果')
 }
 
-async function run(item) {
+async function executeItem(item) {
   if (!item || busy) return
   busy = true
   try {
@@ -249,151 +282,212 @@ async function run(item) {
       ? item.payload
       : item.value !== undefined
         ? item.value
-        : query.value.trim()
+        : queryInput.value.trim()
     const outcome = await window.orbit.execute(item.id, payload)
-    if (outcome?.message) {
-      statusText(outcome.message, 'toast', 2600)
-    }
-    if (item.type === 'action' || item.type === 'calc' || item.type === 'copy') {
-      await load()
-    }
+    if (outcome?.message) showToast(outcome.message, false, 2400)
+    if (item.type === 'action' || item.type === 'calc') await load()
   } catch (error) {
-    statusText(error.message.replace(/^.*?Error: /, ''), 'error')
+    showToast(String(error.message || error).replace(/^.*?Error:\s*/, ''), true, 3500)
   } finally {
     busy = false
   }
 }
 
-query.addEventListener('input', () => {
-  clearQueryBtn.hidden = !query.value
-  load(false)
-})
+function moveVertical(direction) {
+  if (!flatItems.length) return
+  const current = flatItems[selectedIndex]
+  const sec = navSections[current.sectionIdx]
 
-clearQueryBtn.addEventListener('click', () => {
-  query.value = ''
-  clearQueryBtn.hidden = true
-  load(false)
-  query.focus()
-})
-
-query.addEventListener('keydown', async event => {
-  if (event.isComposing) return
-  if (event.key === 'ArrowDown' || event.key === 'ArrowUp') {
-    event.preventDefault()
-    select(selected + (event.key === 'ArrowDown' ? 1 : -1))
-  } else if (event.key === 'PageDown' || event.key === 'PageUp') {
-    event.preventDefault()
-    if (matches.length) {
-      const delta = event.key === 'PageDown' ? 6 : -6
-      const target = Math.max(0, Math.min(matches.length - 1, selected + delta))
-      select(target)
+  if (sec.kind === 'grid') {
+    const targetInSec = current.idxInSection + direction * GRID_COLS
+    if (targetInSec >= 0 && targetInSec < sec.count) {
+      selectByIndex(sec.start + targetInSec)
+      return
     }
-  } else if (event.key === 'Tab') {
+    const nextSecIdx = current.sectionIdx + direction
+    if (nextSecIdx >= 0 && nextSecIdx < navSections.length) {
+      const nextSec = navSections[nextSecIdx]
+      const col = current.idxInSection % GRID_COLS
+      if (nextSec.kind === 'rows') {
+        selectByIndex(direction > 0 ? nextSec.start : nextSec.start + nextSec.count - 1)
+      } else if (direction > 0) {
+        selectByIndex(nextSec.start + Math.min(col, nextSec.count - 1))
+      } else {
+        const lastRowStart = Math.floor((nextSec.count - 1) / GRID_COLS) * GRID_COLS
+        selectByIndex(nextSec.start + Math.min(lastRowStart + col, nextSec.count - 1))
+      }
+      return
+    }
+  } else {
+    selectByIndex(selectedIndex + direction)
+  }
+}
+
+queryInput.addEventListener('input', () => load())
+
+queryInput.addEventListener('keydown', event => {
+  if (event.isComposing) return
+  if (event.key === 'ArrowRight') {
+    if (queryInput.selectionStart === queryInput.value.length && flatItems.length) {
+      event.preventDefault()
+      selectByIndex(selectedIndex + 1)
+    }
+  } else if (event.key === 'ArrowLeft') {
+    if (queryInput.selectionStart === 0 && flatItems.length) {
+      event.preventDefault()
+      selectByIndex(selectedIndex - 1)
+    }
+  } else if (event.key === 'ArrowDown') {
     event.preventDefault()
-    const idx = filterOrder.indexOf(filter)
-    const next = filterOrder[(idx + (event.shiftKey ? -1 : 1) + filterOrder.length) % filterOrder.length]
-    setFilter(next)
+    moveVertical(1)
+  } else if (event.key === 'ArrowUp') {
+    event.preventDefault()
+    moveVertical(-1)
   } else if (event.key === 'Enter') {
     event.preventDefault()
-    run(matches[selected])
-  } else if (event.key === 'Delete' && event.shiftKey) {
-    const current = matches[selected]
-    if (!current) return
+    if (flatItems[selectedIndex]) executeItem(flatItems[selectedIndex].item)
+  } else if (event.key === 'Backspace' && !queryInput.value && attachment) {
     event.preventDefault()
-    if (current.type === 'copy') {
-      await window.orbit.deleteClipboard(current.id)
-      await load()
-    } else if (current.removable && current.manifest) {
-      await window.orbit.removePlugin(current.manifest)
-      statusText(`已移除插件「${current.label}」`, 'toast', 2600)
-      await load()
-    }
+    setAttachment(null)
   }
 })
 
-filters.forEach(button => button.addEventListener('click', () => setFilter(button.dataset.filter)))
-
-pinBtn.addEventListener('click', async () => {
-  const next = await window.orbit.togglePin()
-  updatePinUI(next)
+// Paste files / images / long text directly into search bar (signature uTools UX)
+queryInput.addEventListener('paste', async event => {
+  const pasted = await window.orbit.readPasteAttachment()
+  if (!pasted) return
+  if (pasted.type === 'files' || pasted.type === 'img' || pasted.type === 'text') {
+    event.preventDefault()
+    setAttachment(pasted)
+  }
 })
 
-$('hide').addEventListener('click', () => window.orbit.hide())
-$('back').addEventListener('click', () => window.orbit.closePlugin())
-$('plugin-devtools').addEventListener('click', () => window.orbit.toggleDevTools())
-$('plugin-input').addEventListener('input', event => window.orbit.pluginInput(event.target.value))
+// Drag & Drop files onto Orbit
+let dragDepth = 0
+document.addEventListener('dragenter', event => {
+  if (pluginOpen) return
+  event.preventDefault()
+  dragDepth += 1
+  dropOverlay.hidden = false
+})
+document.addEventListener('dragover', event => {
+  if (!pluginOpen) event.preventDefault()
+})
+document.addEventListener('dragleave', () => {
+  dragDepth = Math.max(0, dragDepth - 1)
+  if (dragDepth === 0) dropOverlay.hidden = true
+})
+document.addEventListener('drop', async event => {
+  if (pluginOpen) return
+  event.preventDefault()
+  dragDepth = 0
+  dropOverlay.hidden = true
+  const rawFiles = [...(event.dataTransfer?.files || [])]
+  const paths = rawFiles.map(f => window.orbit.getFilePath(f)).filter(Boolean)
+  if (!paths.length) return
+  const resolved = await window.orbit.resolveDroppedFiles(paths)
+  if (resolved.length) setAttachment({ type: 'files', data: resolved })
+})
+
+$('attach-clear').addEventListener('click', () => {
+  setAttachment(null)
+  queryInput.focus()
+})
+
+$('brand-btn').addEventListener('click', () => window.orbit.openManager('plugins'))
+$('plugin-exit').addEventListener('click', () => window.orbit.closePlugin())
+$('plugin-detach').addEventListener('click', () => window.orbit.detachPlugin())
+$('plugin-menu').addEventListener('click', () => window.orbit.showPluginMenu())
+
+$('search-bar').addEventListener('dblclick', event => {
+  if (pluginOpen && !event.target.closest('button, input')) {
+    window.orbit.detachPlugin()
+  }
+})
+
+pluginInput.addEventListener('input', () => window.orbit.pluginInput(pluginInput.value))
+pluginInput.addEventListener('keydown', event => {
+  if (event.key === 'Backspace' && !pluginInput.value && !event.isComposing) {
+    event.preventDefault()
+    window.orbit.closePlugin()
+  }
+})
 
 document.addEventListener('keydown', event => {
-  if (!pluginOpen && event.altKey && !event.ctrlKey && !event.metaKey) {
-    const num = Number.parseInt(event.key, 10)
-    if (num >= 1 && num <= filterOrder.length) {
-      event.preventDefault()
-      setFilter(filterOrder[num - 1])
-      return
-    }
+  if (pluginOpen && (event.ctrlKey || event.metaKey) && event.key.toLowerCase() === 'd') {
+    event.preventDefault()
+    window.orbit.detachPlugin()
+    return
   }
   if (event.key !== 'Escape') return
   if (pluginOpen) {
     window.orbit.closePlugin()
-  } else if (query.value) {
-    query.value = ''
-    clearQueryBtn.hidden = true
-    load(false)
-    query.focus()
+  } else if (attachment) {
+    setAttachment(null)
+    queryInput.focus()
+  } else if (queryInput.value) {
+    queryInput.value = ''
+    load()
+    queryInput.focus()
   } else {
     window.orbit.hide()
   }
 })
 
-window.orbit.onShow(() => {
+window.orbit.onShow(info => {
+  if (info && typeof info.dark === 'boolean') setTheme(info.dark)
   if (!pluginOpen) {
     load()
-    query.focus()
-    query.select()
+    queryInput.focus()
+    queryInput.select()
   }
 })
 
+window.orbit.onTheme(dark => setTheme(dark))
+
 window.orbit.onPlugin(info => {
   pluginOpen = Boolean(info)
-  $('launcher').hidden = pluginOpen
-  $('plugin').hidden = !pluginOpen
-  $('plugin-name').textContent = info?.label || ''
-  const iconEl = $('plugin-icon')
-  if (info?.iconUrl) {
-    iconEl.src = info.iconUrl
-    iconEl.hidden = false
+  launcherBar.hidden = pluginOpen
+  pluginBar.hidden = !pluginOpen
+  panel.hidden = pluginOpen
+
+  if (pluginOpen) {
+    $('plugin-name').textContent = info.label || info.pluginName || ''
+    const iconEl = $('plugin-icon')
+    if (info.iconUrl) {
+      iconEl.src = info.iconUrl
+      iconEl.hidden = false
+    } else {
+      iconEl.hidden = true
+      iconEl.removeAttribute('src')
+    }
+    pluginInput.hidden = typeof info.placeholder !== 'string'
+    pluginInput.placeholder = info.placeholder || ''
+    pluginInput.value = ''
+    if (info.focus) pluginInput.focus()
   } else {
-    iconEl.hidden = true
-    iconEl.removeAttribute('src')
-  }
-  const inputEl = $('plugin-input')
-  inputEl.hidden = typeof info?.placeholder !== 'string'
-  inputEl.placeholder = info?.placeholder || ''
-  inputEl.value = ''
-  if (!pluginOpen) {
-    query.focus()
+    queryInput.value = ''
+    attachment = null
+    renderAttachmentChip()
     load()
-  } else if (info.focus) {
-    inputEl.focus()
+    queryInput.focus()
   }
 })
 
 window.orbit.onSubInputAction(action => {
   if (!action || !pluginOpen) return
-  const inputEl = $('plugin-input')
   if (action.type === 'value') {
-    inputEl.value = action.text || ''
-    window.orbit.pluginInput(inputEl.value)
+    pluginInput.value = action.text || ''
+    window.orbit.pluginInput(pluginInput.value)
   } else if (action.type === 'focus') {
-    inputEl.focus()
+    pluginInput.focus()
   } else if (action.type === 'blur') {
-    inputEl.blur()
+    pluginInput.blur()
   } else if (action.type === 'select') {
-    inputEl.focus()
-    inputEl.select()
+    pluginInput.focus()
+    pluginInput.select()
   }
 })
 
-window.orbit.onPinChange(updatePinUI)
-window.orbit.onChange(() => load())
-load().then(() => query.focus()).catch(error => statusText(error.message, 'error'))
+window.orbit.onChange(() => { if (!pluginOpen) load() })
+load().then(() => queryInput.focus()).catch(err => showToast(err.message, true, 4000))

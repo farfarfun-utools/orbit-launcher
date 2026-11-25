@@ -7,6 +7,8 @@ import { fileURLToPath } from 'node:url'
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..')
 const targets = [
   'src',
+  'builtin/manager',
+  'builtin/clipboard',
   'examples/quick-notes',
   'scripts',
   'test'

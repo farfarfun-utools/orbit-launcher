@@ -98,3 +98,38 @@ test('surfaces calculator, URLs, and plugin regex/over matchers in search result
   assert.equal(urlRes[0].id, 'url')
   assert.equal(urlRes[0].value, 'https://example.com/docs')
 })
+
+test('matches files and img attachments against plugin matchers', () => {
+  const matchers = [
+    {
+      id: 'matcher:json:files',
+      pluginName: 'JSON工坊',
+      label: '用 JSON工坊打开',
+      matchType: 'files',
+      fileType: 'file',
+      extensions: ['json', 'json5'],
+      minLength: 1,
+      maxLength: 5
+    },
+    {
+      id: 'matcher:img:qr',
+      pluginName: 'FunQR',
+      label: '识别二维码',
+      matchType: 'img'
+    }
+  ]
+
+  const fileHits = matchPluginMatchers(matchers, '', {
+    type: 'files',
+    data: [{ isFile: true, isDirectory: false, name: 'data.json', path: '/tmp/data.json' }]
+  })
+  assert.equal(fileHits.length, 1)
+  assert.equal(fileHits[0].matchType, 'files')
+
+  const imgHits = matchPluginMatchers(matchers, '', {
+    type: 'img',
+    data: 'data:image/png;base64,iVBOR'
+  })
+  assert.equal(imgHits.length, 1)
+  assert.equal(imgHits[0].matchType, 'img')
+})

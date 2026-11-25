@@ -38,23 +38,39 @@ function parseRegexLiteral(raw) {
 
 function normalizeMatcher(cmd) {
   if (!cmd || typeof cmd !== 'object') return null
+  const label = typeof cmd.label === 'string' && cmd.label.trim() ? cmd.label.trim() : null
+  if (!label) return null
+
   if (cmd.type === 'regex') {
     const regex = parseRegexLiteral(cmd.match)
     if (!regex) return null
-    const label = typeof cmd.label === 'string' && cmd.label.trim() ? cmd.label.trim() : null
-    if (!label) return null
     const minLength = Number.isInteger(cmd.minLength) && cmd.minLength > 0 ? cmd.minLength : 1
-    const maxLength = Number.isInteger(cmd.maxLength) && cmd.maxLength >= minLength ? cmd.maxLength : 10_000
+    const maxLength = Number.isInteger(cmd.maxLength) && cmd.maxLength >= minLength ? cmd.maxLength : 100_000
     return { type: 'regex', label, match: cmd.match, minLength, maxLength }
   }
+
   if (cmd.type === 'over') {
-    const label = typeof cmd.label === 'string' && cmd.label.trim() ? cmd.label.trim() : null
-    if (!label) return null
     const exclude = typeof cmd.exclude === 'string' && parseRegexLiteral(cmd.exclude) ? cmd.exclude : null
     const minLength = Number.isInteger(cmd.minLength) && cmd.minLength > 0 ? cmd.minLength : 1
-    const maxLength = Number.isInteger(cmd.maxLength) && cmd.maxLength >= minLength ? cmd.maxLength : 10_000
+    const maxLength = Number.isInteger(cmd.maxLength) && cmd.maxLength >= minLength ? cmd.maxLength : 200_000
     return { type: 'over', label, exclude, minLength, maxLength }
   }
+
+  if (cmd.type === 'files') {
+    const fileType = cmd.fileType === 'file' || cmd.fileType === 'directory' ? cmd.fileType : 'all'
+    const match = typeof cmd.match === 'string' && parseRegexLiteral(cmd.match) ? cmd.match : null
+    const extensions = Array.isArray(cmd.extensions)
+      ? cmd.extensions.filter(e => typeof e === 'string' && e.trim()).map(e => e.trim().toLowerCase().replace(/^\./, ''))
+      : []
+    const minLength = Number.isInteger(cmd.minLength) && cmd.minLength > 0 ? cmd.minLength : 1
+    const maxLength = Number.isInteger(cmd.maxLength) && cmd.maxLength >= minLength ? cmd.maxLength : 100
+    return { type: 'files', label, fileType, match, extensions, minLength, maxLength }
+  }
+
+  if (cmd.type === 'img') {
+    return { type: 'img', label }
+  }
+
   return null
 }
 
@@ -71,19 +87,33 @@ function readPlugin(manifest) {
   const realManifest = fs.realpathSync(manifest)
   const root = path.dirname(realManifest)
   const raw = JSON.parse(fs.readFileSync(realManifest, 'utf8'))
-  const main = pluginFile(root, raw.main ?? 'index.html')
+  const main = raw.main ? pluginFile(root, raw.main) : tryPluginAsset(root, 'index.html')
   const preload = raw.preload ? pluginFile(root, raw.preload) : null
+  if (!main && !preload) {
+    throw new Error('plugin.json 需指定有效的 main 或 preload 文件')
+  }
   const logo = tryPluginAsset(root, raw.logo)
-  const pluginName = typeof raw.pluginName === 'string' && raw.pluginName.trim() ? raw.pluginName.trim() : ''
+  const pluginName = typeof raw.pluginName === 'string' && raw.pluginName.trim()
+    ? raw.pluginName.trim()
+    : typeof raw.name === 'string' && raw.name.trim()
+      ? raw.name.trim()
+      : ''
   const description = typeof raw.description === 'string' && raw.description.trim() ? raw.description.trim() : ''
   const version = typeof raw.version === 'string' && raw.version.trim() ? raw.version.trim() : ''
+  const author = typeof raw.author === 'string' && raw.author.trim() ? raw.author.trim() : ''
   const rawHeight = raw.pluginSetting?.height
   const height = Number.isFinite(rawHeight) && rawHeight >= 120 ? Math.min(Math.round(rawHeight), 1200) : null
+  const single = raw.pluginSetting?.single !== false
   const id = createHash('sha256').update(root).digest('hex').slice(0, 24)
+  const platformList = Array.isArray(raw.platform) ? raw.platform.filter(p => typeof p === 'string') : null
+  const tools = raw.tools && typeof raw.tools === 'object' ? Object.keys(raw.tools) : []
 
   const features = []
   for (const feature of Array.isArray(raw.features) ? raw.features : []) {
     if (typeof feature?.code !== 'string' || !feature.code.trim()) continue
+    if (Array.isArray(feature.platform) && feature.platform.length && !feature.platform.includes(process.platform)) {
+      continue
+    }
     const rawCmds = Array.isArray(feature.cmds) ? feature.cmds : []
     const commands = rawCmds
       .filter(cmd => typeof cmd === 'string' && cmd.trim())
@@ -97,9 +127,18 @@ function readPlugin(manifest) {
       : typeof feature.description === 'string' && feature.description.trim()
         ? feature.description.trim()
         : ''
-    const label = explain || commands[0] || matchers[0].label
+    const label = commands[0] || matchers[0].label || explain
     const icon = tryPluginAsset(root, feature.icon) || logo
-    features.push({ code: feature.code.trim(), label, commands, matchers, icon })
+    features.push({
+      code: feature.code.trim(),
+      label,
+      explain: explain || label,
+      commands,
+      matchers,
+      mainPush: Boolean(feature.mainPush),
+      mainHide: Boolean(feature.mainHide),
+      icon
+    })
   }
   if (!features.length) throw new Error('plugin.json 需包含至少一个可用指令')
   return {
@@ -112,9 +151,45 @@ function readPlugin(manifest) {
     name: pluginName || features[0].label,
     description,
     version,
+    author,
     height,
+    single,
+    platform: platformList,
+    tools,
     features
   }
+}
+
+function discoverPluginManifests(directory, maxDepth = 3) {
+  const found = []
+  const seen = new Set()
+
+  function walk(dir, depth) {
+    if (depth > maxDepth) return
+    let items
+    try { items = fs.readdirSync(dir, { withFileTypes: true }) } catch { return }
+    for (const item of items) {
+      if (item.name === 'node_modules' || item.name === '.git' || item.name === 'dist' && depth > 1) continue
+      const full = path.join(dir, item.name)
+      if (item.isFile() && item.name === 'plugin.json') {
+        try {
+          const real = fs.realpathSync(full)
+          if (!seen.has(real)) {
+            readPlugin(real)
+            seen.add(real)
+            found.push(real)
+          }
+        } catch {
+          // skip invalid or unbuilt plugin.json
+        }
+      } else if (item.isDirectory()) {
+        walk(full, depth + 1)
+      }
+    }
+  }
+
+  walk(directory, 0)
+  return found.sort()
 }
 
 function splitDesktopList(value) {
@@ -424,6 +499,7 @@ module.exports = {
   createIconResolver,
   desktopApps,
   desktopEntry,
+  discoverPluginManifests,
   macApps,
   parseExecCommand,
   parseRegexLiteral,

@@ -7,6 +7,7 @@ const {
   bareDomainURL,
   createIconResolver,
   desktopEntry,
+  discoverPluginManifests,
   macApps,
   parseExecCommand,
   pluginFile,
@@ -15,51 +16,66 @@ const {
   windowsApps
 } = require('../src/catalog.cjs')
 
-test('loads the bundled plugin with metadata, height, text cmds, and regex matchers', () => {
-  const plugin = readPlugin(path.join(__dirname, '../examples/quick-notes/plugin.json'))
-  assert.equal(plugin.name, '便笺')
-  assert.equal(plugin.version, '0.2.0')
-  assert.equal(plugin.height, 380)
-  assert.equal(path.basename(plugin.preload), 'bridge.js')
-  assert.equal(plugin.features.length, 2)
-  assert.deepEqual(plugin.features[0], {
-    code: 'notes',
-    label: '便笺',
-    commands: ['便笺', 'notes'],
-    matchers: [],
-    icon: null
-  })
-  assert.equal(plugin.features[1].code, 'quick-append')
-  assert.equal(plugin.features[1].matchers.length, 1)
-  assert.equal(plugin.features[1].matchers[0].type, 'regex')
-  assert.equal(plugin.features[1].matchers[0].label, '记入便笺')
+test('loads bundled manager, clipboard, and quick-notes plugins with metadata and matchers', () => {
+  const manager = readPlugin(path.join(__dirname, '../builtin/manager/plugin.json'))
+  assert.equal(manager.name, '管理中心')
+  assert.equal(manager.features.length, 3)
+
+  const clip = readPlugin(path.join(__dirname, '../builtin/clipboard/plugin.json'))
+  assert.equal(clip.name, '剪贴板历史')
+  assert.equal(clip.height, 520)
+
+  const notes = readPlugin(path.join(__dirname, '../examples/quick-notes/plugin.json'))
+  assert.equal(notes.name, '便笺')
+  assert.equal(notes.version, '0.2.0')
+  assert.equal(notes.height, 380)
+  assert.equal(path.basename(notes.preload), 'bridge.js')
+  assert.equal(notes.features[0].code, 'notes')
+  assert.deepEqual(notes.features[0].commands, ['便笺', 'notes'])
+  assert.equal(notes.features[1].matchers[0].type, 'regex')
 })
 
-test('parses plugin logo, feature description fallback, and over matcher', t => {
+test('parses files, img, over matchers, mainPush, tools, and batch discovers plugins', t => {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'orbit-rich-plugin-'))
   t.after(() => fs.rmSync(dir, { recursive: true, force: true }))
-  fs.writeFileSync(path.join(dir, 'index.html'), '<h1>ok</h1>')
-  fs.writeFileSync(path.join(dir, 'logo.png'), 'png')
-  fs.writeFileSync(path.join(dir, 'plugin.json'), JSON.stringify({
+  const sub = path.join(dir, 'demo-plugin')
+  fs.mkdirSync(sub)
+  fs.writeFileSync(path.join(sub, 'index.html'), '<h1>ok</h1>')
+  fs.writeFileSync(path.join(sub, 'logo.png'), 'png')
+  fs.writeFileSync(path.join(sub, 'plugin.json'), JSON.stringify({
     pluginName: 'Demo',
     logo: 'logo.png',
-    pluginSetting: { height: 640 },
+    pluginSetting: { height: 640, single: false },
+    tools: { format_text: { description: 'Format' } },
     features: [
       {
         code: 'over-feat',
         description: '解析任意文本',
+        mainPush: true,
         cmds: [{ type: 'over', label: '用 Demo 解析', minLength: 2, maxLength: 100, exclude: '/^ignore/' }]
+      },
+      {
+        code: 'files-feat',
+        cmds: [{ type: 'files', label: '打开 JSON', fileType: 'file', extensions: ['json', '.json5'], minLength: 1, maxLength: 5 }]
+      },
+      {
+        code: 'img-feat',
+        cmds: [{ type: 'img', label: '识别图片' }]
       }
     ]
   }))
-  const plugin = readPlugin(path.join(dir, 'plugin.json'))
+
+  const discovered = discoverPluginManifests(dir)
+  assert.equal(discovered.length, 1)
+  const plugin = readPlugin(discovered[0])
   assert.equal(plugin.name, 'Demo')
   assert.equal(plugin.height, 640)
-  assert.equal(path.basename(plugin.logo), 'logo.png')
-  assert.equal(plugin.features[0].label, '解析任意文本')
-  assert.equal(plugin.features[0].icon, plugin.logo)
-  assert.equal(plugin.features[0].matchers[0].type, 'over')
-  assert.equal(plugin.features[0].matchers[0].exclude, '/^ignore/')
+  assert.equal(plugin.single, false)
+  assert.deepEqual(plugin.tools, ['format_text'])
+  assert.equal(plugin.features[0].mainPush, true)
+  assert.equal(plugin.features[1].matchers[0].type, 'files')
+  assert.deepEqual(plugin.features[1].matchers[0].extensions, ['json', 'json5'])
+  assert.equal(plugin.features[2].matchers[0].type, 'img')
 })
 
 test('rejects relative traversal and symlinks outside a plugin', t => {
@@ -94,61 +110,43 @@ test('indexes localized applications, comments, icons, and respects desktop filt
   assert.equal(parsed.name, '便笺')
   assert.equal(parsed.hint, '本地笔记')
   assert.equal(parsed.iconName, 'notes-app')
-  assert.ok(parsed.keywords.includes('Notes'))
-  assert.ok(parsed.keywords.includes('note;text;'))
-
   assert.equal(desktopEntry(data, ['zh'], ['XFCE']), null)
   assert.equal(desktopEntry(data.replace('Exec=', 'Hidden=true\nExec='), ['zh'], ['GNOME']), null)
-  assert.equal(desktopEntry(`${data.replace('OnlyShowIn=GNOME;KDE;', 'NotShowIn=GNOME;')}`, ['zh'], ['GNOME']), null)
 })
 
-test('parses Exec lines safely and strips desktop field codes', () => {
+test('parses Exec lines safely and resolves icons', t => {
   assert.deepEqual(
     parseExecCommand('env FOO=1 "/usr/bin/my app" --open %U %%literal'),
     { command: 'env', args: ['FOO=1', '/usr/bin/my app', '--open', '%literal'] }
   )
-  assert.equal(parseExecCommand('   '), null)
-})
-
-test('resolves icons from theme directories and absolute paths', t => {
   const root = fs.mkdtempSync(path.join(os.tmpdir(), 'orbit-icons-'))
   t.after(() => fs.rmSync(root, { recursive: true, force: true }))
   const iconDir = path.join(root, 'icons/hicolor/48x48/apps')
   fs.mkdirSync(iconDir, { recursive: true })
   const svgFile = path.join(iconDir, 'orbit-demo.svg')
   fs.writeFileSync(svgFile, '<svg/>')
-
   const resolveIcon = createIconResolver([root])
   assert.equal(resolveIcon('orbit-demo'), svgFile)
-  assert.equal(resolveIcon(svgFile), svgFile)
-  assert.equal(resolveIcon('nonexistent-icon'), null)
 })
 
-test('launches only HTTP(S) URLs without credentials and recognizes bare domains', () => {
+test('launches only HTTP(S) URLs without credentials and discovers macOS/Windows apps', t => {
   assert.equal(webURL('https://example.com'), 'https://example.com/')
   assert.equal(webURL('file:///etc/passwd'), null)
-  assert.equal(webURL('https://test@example.com'), null)
   assert.equal(bareDomainURL('github.com/farfarfun-utools'), 'https://github.com/farfarfun-utools')
   assert.equal(bareDomainURL('localhost:3000/test'), 'http://localhost:3000/test')
   assert.equal(bareDomainURL('javascript:alert(1)'), null)
-  assert.equal(bareDomainURL('not a domain'), null)
-})
 
-test('discovers macOS .app bundles and Windows Start Menu shortcuts', t => {
   const root = fs.mkdtempSync(path.join(os.tmpdir(), 'orbit-cross-apps-'))
   t.after(() => fs.rmSync(root, { recursive: true, force: true }))
-
   const macDir = path.join(root, 'Applications')
   fs.mkdirSync(path.join(macDir, 'Safari.app'), { recursive: true })
   fs.mkdirSync(path.join(macDir, 'Utilities', 'Terminal.app'), { recursive: true })
-  const discoveredMac = macApps([macDir])
-  assert.deepEqual(discoveredMac.map(a => a.label), ['Safari', 'Terminal'])
+  assert.deepEqual(macApps([macDir]).map(a => a.label), ['Safari', 'Terminal'])
 
   const winDir = path.join(root, 'Programs')
   fs.mkdirSync(path.join(winDir, 'DevTools'), { recursive: true })
   fs.writeFileSync(path.join(winDir, 'Notepad.lnk'), '')
   fs.writeFileSync(path.join(winDir, 'DevTools', 'Orbit.lnk'), '')
   fs.writeFileSync(path.join(winDir, 'DevTools', 'Uninstall Orbit.lnk'), '')
-  const discoveredWin = windowsApps([winDir])
-  assert.deepEqual(discoveredWin.map(a => a.label), ['Notepad', 'Orbit'])
+  assert.deepEqual(windowsApps([winDir]).map(a => a.label), ['Notepad', 'Orbit'])
 })

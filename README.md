@@ -1,29 +1,28 @@
 # Orbit
 
-Orbit 是一个跨平台桌面启动器（支持 Linux、macOS 与 Windows），使用独立实现和原创界面。它支持快捷键唤起、模糊与高频优先的应用/插件搜索、即时计算器、网址打开、可置顶剪贴板历史和沙箱化本地插件宿主。
+Orbit 是一个基于 REA 静态分析重构、采用独立 clean-room 实现的跨平台桌面启动器与本地 uTools 插件宿主（支持 Linux、macOS 与 Windows）。
 
-## 主要特性
+## 核心特性
 
-- **智能搜索与排序**：支持前缀、词边界、子串和模糊匹配，自动记录使用频率与最近使用（Frecency），并高亮匹配字符。
-- **即时计算器**：在搜索框直接输入算式（如 `128 * 3.5 + 42`、`2^10`、`sqrt(144)`、`round(pi, 4)`），采用纯 JS 递归下降解析器（无 `eval`），回车复制结果。
-- **跨平台应用发现与启动**：
-  - Linux：解析 `.desktop` 规范（本地化 `Name`/`Comment`/`GenericName`/`Keywords`、`OnlyShowIn`/`NotShowIn` 与主题图标），优先 `gio launch`，缺失 `gio` 时回退安全 `Exec` 启动。
-  - macOS：扫描 `/Applications`、`/System/Applications` 与 `~/Applications` 中的 `.app` 应用，通过 `open -a` 启动。
-  - Windows：扫描开始菜单程序目录中的 `.lnk` / `.url` 快捷方式并通过系统壳层启动。
-- **网址识别**：支持完整 `http(s)://` 网址与常见裸域名（如 `github.com/farfarfun-utools`、`localhost:3000`），拒绝不安全协议与含凭据的链接。
-- **剪贴板历史**：Linux 支持 Wayland（`wl-paste`）、X11（`xclip`）并自动回退至 Electron 原生剪贴板；macOS / Windows 直接使用 Electron 原生剪贴板。支持单条置顶、单条删除、清空未置顶条目与相对时间/字符数预览。
-- **窗口与交互**：自动在光标所在显示器居中弹出，支持窗口置顶（禁用失焦自动隐藏）、插件工具栏开发者工具开关与全键盘操作。
+- **经典 800×56 悬浮搜索框交互**：默认收起为简洁的 56px 顶部搜索栏，输入、粘贴附件或打开插件时动态展开；支持系统自适应浅色（`#f4f4f4`）与深色（`#303133`）双主题。
+- **8 列图标网格与高频排序**：首页展示「已固定」「最近使用」「插件应用」图标网格；输入搜索词时按前缀 / 词边界 / 子串 / 模糊与 Frecency 频率打分，分为「最佳搜索结果」与「匹配推荐」。
+- **拖拽 / 粘贴附件匹配**：在搜索框直接粘贴（`Ctrl/Cmd+V`）或拖入文件、文件夹、图片、长文本，自动生成附件胶囊并触发 `files`、`img`、`regex`、`over` 插件指令。
+- **真实 uTools 插件运行时兼容**：
+  - 按插件独立隔离 Electron Session，通过 `session.setPreloads([apisdk.cjs])` 先注入完整 `window.utools`，再加载插件自带的 Node `preload.js`（`nodeIntegration: false, sandbox: false, contextIsolation: false`），直接兼容本地 Node preload 插件。
+  - **独立分离窗口（Detach）**：在插件内按 `Ctrl/Cmd+D`、双击顶栏或点击分离图标即可将插件分离为独立可缩放窗口（支持置顶、子输入框、重载、开发者工具），同时释放主搜索框。
+  - **完整 `window.utools` API**：涵盖生命周期（`onPluginReady` / `onPluginEnter` / `onPluginOut` / `onPluginDetach` / `onMainPush`）、窗口与子输入框（`setExpendHeight` / `setSubInput*` / `createBrowserWindow` / `sendToParent`）、数据库（`db` + `db.promises` + 附件 `postAttachment`/`getAttachment` + `dbStorage` + `dbCryptoStorage`）、对话框、系统与屏幕信息、剪贴板、`redirect`、`setFeature`/`removeFeature`/`getFeatures` 及 `registerTool`。
+- **内置管理中心与实用工具**：点击顶栏右侧 Orbit 图标或搜索「插件管理 / 设置」即可打开内置管理中心，支持单个或**批量扫描目录导入本地插件**、切换主题与全局快捷键、查看所有插件指令与 AI 工具；内置「剪贴板历史」「便笺」、即时计算器、网址直达与常用系统指令。
 
 ## 快捷键
 
 | 快捷键 | 说明 |
 | :--- | :--- |
-| `Alt+Space`（备选 `Ctrl+Shift+Space`） | 全局唤起 / 隐藏 Orbit |
-| `↑` / `↓` / `PageUp` / `PageDown` | 上下选择结果 |
-| `Enter` | 打开选中项 / 复制计算或剪贴板结果 |
-| `Tab` / `Shift+Tab` / `Alt+1..4` | 切换分类（全部 / 应用 / 插件 / 剪贴板） |
-| `Shift+Delete` | 删除选中剪贴板条目或移除已导入的本地插件 |
-| `Esc` | 插件内返回启动器；有搜索词时先清空，搜索词为空时隐藏窗口 |
+| `Alt+Space`（可在设置中切换） | 全局唤起 / 隐藏 Orbit |
+| `↑` `↓` `←` `→` / `Enter` | 网格与列表导航 / 打开选中项 |
+| `Ctrl+V` / `Cmd+V` 或拖拽文件 | 将剪贴板文件、图片、长文本附着到搜索框进行插件匹配 |
+| `Ctrl+D` / `Cmd+D` 或双击顶栏 | 将当前插件分离为独立窗口 |
+| `Backspace`（空子输入框） | 退出当前插件返回搜索框 |
+| `Esc` | 插件内退出插件；有附件或搜索词时先清除，为空时隐藏窗口 |
 
 ## 构建、打包与发布
 
@@ -48,29 +47,14 @@ npm run build:win        # 生成 Windows x64 NSIS .exe 安装包到 release/
   - macOS (Intel)：`Orbit-v<version>-macos-x64.dmg`
   - Windows (x64)：`Orbit-v<version>-win-x64-setup.exe`（NSIS 安装向导）
 
-首次运行可用内置「便笺」体验插件功能，也可在搜索框直接输入 `记: 内容` 或 `note: text` 触发正则指令快速摘录。
+## REA 静态分析依据
 
-## 本地插件
+Orbit 的窗口交互、插件会话预加载模型、分离窗口设计与 `window.utools` 兼容层参考了对本地样本的 REA 静态分析证据，所有代码与界面均为独立 clean-room 实现：
 
-通过「导入本地插件」选择 `plugin.json`，已导入的插件可在列表中直接移除。Orbit 识别：
-
-- `pluginName`、`version`、`description`、`logo`、`main`、可选的 `preload`、`pluginSetting.height`
-- `features` 中的文本指令（字符串 `cmds`）以及 `regex` / `over` 动态文本匹配指令
-
-插件页面运行在隔离的 `WebContentsView` 沙箱中（`contextIsolation: true`、`sandbox: true`、自定义 `orbit-plugin://` 协议与路径越界校验），`preload` 作为页面脚本运行。
-
-已实现的 `window.utools` 方法：
-
-- **生命周期**：`onPluginReady`、`onPluginEnter`、`onPluginOut`
-- **窗口与子输入框**：`setExpandHeight`、`setExpendHeight`、`setSubInput`、`setSubInputValue`、`subInputFocus`、`subInputBlur`、`subInputSelect`、`removeSubInput`、`outPlugin`、`hideMainWindow`、`showMainWindow`
-- **系统与剪贴板**：`copyText`、`copyImage`、`shellOpenExternal`、`showNotification`、`isDarkColors`、`isLinux`、`isMacOs`、`isWindows`
-- **动态指令**：`getFeatures`、`setFeature`、`removeFeature`
-- **隔离本地存储**：`dbStorage`（`getItem` / `setItem` / `removeItem`）与 `db`（`get` / `put` / `remove` / `allDocs`，支持 `_rev` 冲突检测）
-
-兼容范围限于上述 API 和本地文本/正则/泛文本指令。插件市场、云同步、系统级集成及依赖 Node `require` preload 的插件超出当前版本的覆盖范围。
-
-## REA 调查依据
-
-样本为官网发布的 uTools 8.0.2 Linux amd64。REA 对其中的 `app.asar` 做了定向静态分析，归档 SHA-256 为 `0ac3a20d688ed6833e0093fdf7a33ac574a86cd45418faee777360d1fe828c60`。REA 还发现归档声明的原生扩展哈希与随包文件有一处不一致，分析保留了该差异。已记录的 REA 分析证据是 `ev_f287c9179cb9e92fd1276ab7543c16ae299be9efba4f5607b5a6af5aa3de61cf`。[官方下载页](https://www.u-tools.cn/download/)
-
-在该样本的 `dist/apisdk.js` 中，新旧两个高度方法都经 `plugin.api` 同步发送 `setExpandHeight`。子输入框 API 在页面侧保留回调，再把占位符和焦点参数交给宿主。主进程入口通过 Bytenode 加载 `dist/main.jsc`。REA CLI 的证据 `ev_43f6d4df3efe9b502a41120d237e4b9edfc49a26823ceac8287cd0708236f3c7` 保留了 V8 缓存头和可打印字节，其中 `plugin.api` 位于偏移 758321。接收端的完整逻辑仍待验证。[REA 的 V8 缓存分析说明](https://github.com/morluto/rea/blob/rea-agents-6.10.1/docs/guides/javascript/v8-code-cache.md)
+- **uTools 7.8.0 Linux amd64 (`app.asar`)**：
+  - REA 应用分析证据：`ev_a8cb152e742051f7f160daa3e3a866211367d9e3cc071d51c8012bb6e2a15865`（归档 SHA-256：`6914172d36bdd04daa725d22a2f4677f43a28b173d25bec7cc52e3ab2d498a49`）
+  - REA Electron Fuses 证据：`ev_74bfe38ab3d586f081ab24be223d750fd8c27495f2bf8ec983c30c00c83dd128`（二进制 SHA-256：`361acca89a56d047ced1023774038832381f2d362a5327b12210891e34641321`）
+  - 静态观察到的核心架构事实：主窗口初始尺寸 `800×56`、展开插件默认高度 `600`、浅/深色背景 `#f4f4f4` / `#303133`；每个插件通过独立 Session `setPreloads(["apisdk.js"])` 经统一 `plugin.api` IPC 暴露 `window.utools`，再加载插件 `preload.js`；支持 `detachPlugin` 独立 56px 顶栏窗口、`createBrowserWindow` 代理窗口对象、`db`/`db.promises`/`dbStorage`/`dbCryptoStorage` 及 `registerTool`。
+- **uTools 8.0.2 Linux amd64 (`app.asar`)**：
+  - 先前记录的 REA 证据：`ev_f287c9179cb9e92fd1276ab7543c16ae299be9efba4f5607b5a6af5aa3de61cf` 与 V8 缓存证据 `ev_43f6d4df3efe9b502a41120d237e4b9edfc49a26823ceac8287cd0708236f3c7`。
+- 云端账号、云同步、在线插件市场、付费与闭源原生扩展模块不在本项目的本地开源实现范围内。

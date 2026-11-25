@@ -1,0 +1,315 @@
+'use strict'
+
+const { ipcRenderer } = require('electron')
+
+const _setImmediate = setImmediate
+process.once('loaded', () => {
+  global.setImmediate = _setImmediate
+})
+
+function ipcSendSync(method, payload) {
+  const result = ipcRenderer.sendSync('plugin.api', method, payload)
+  if (result && typeof result === 'object' && result.__orbitError) {
+    throw new Error(result.message || `plugin.api ${method} failed`)
+  }
+  return result
+}
+
+function ipcSend(method, payload) {
+  ipcRenderer.send('plugin.api', method, payload)
+}
+
+async function ipcInvoke(method, payload) {
+  try {
+    return await ipcRenderer.invoke('plugin.api', method, payload)
+  } catch (error) {
+    throw new Error(String(error?.message || error).replace(/^.*?Error:\s*/, '').trim())
+  }
+}
+
+const events = {}
+const tools = {}
+let pendingReady = false
+let pendingEnter = null
+
+ipcRenderer.on('orbit:plugin-ready', () => {
+  pendingReady = true
+  if (typeof events.onPluginReady === 'function') {
+    try { events.onPluginReady() } catch (e) { console.error(e) }
+  }
+})
+
+ipcRenderer.on('orbit:plugin-enter', (_event, action) => {
+  pendingEnter = action
+  if (typeof events.onPluginEnter === 'function') {
+    try { events.onPluginEnter(action) } catch (e) { console.error(e) }
+  }
+})
+
+ipcRenderer.on('orbit:plugin-out', (_event, isKill) => {
+  if (typeof events.onPluginOut === 'function') {
+    try { events.onPluginOut(Boolean(isKill)) } catch (e) { console.error(e) }
+  }
+})
+
+ipcRenderer.on('orbit:plugin-detach', () => {
+  if (typeof events.onPluginDetach === 'function') {
+    try { events.onPluginDetach() } catch (e) { console.error(e) }
+  }
+})
+
+ipcRenderer.on('orbit:subinput-change', (_event, text) => {
+  if (typeof events.onSubInputChange === 'function') {
+    try { events.onSubInputChange({ text }) } catch (e) { console.error(e) }
+  }
+})
+
+ipcRenderer.on('orbit:child-window-ready', (_event, windowId) => {
+  const cb = events[`cbw:${windowId}`]
+  if (typeof cb === 'function') {
+    delete events[`cbw:${windowId}`]
+    try { cb() } catch (e) { console.error(e) }
+  }
+})
+
+ipcRenderer.on('orbit:main-push', async (_event, requestId, action) => {
+  if (typeof events.onMainPushCallback !== 'function') {
+    ipcSend('pushMain', [requestId, undefined])
+    return
+  }
+  let res
+  try {
+    res = await Promise.resolve(events.onMainPushCallback(action))
+  } catch {
+    res = undefined
+  }
+  if (Array.isArray(res)) {
+    res = { type: 'list', data: res.slice(0, 6) }
+  } else if (res && typeof res === 'object' && Array.isArray(res.data)) {
+    const type = ['list', 'cards', 'cells'].includes(res.type) ? res.type : 'list'
+    const cap = type === 'cards' ? 4 : type === 'cells' ? 18 : 6
+    res = { type, data: res.data.slice(0, cap) }
+  } else {
+    res = undefined
+  }
+  ipcSend('pushMain', [requestId, res])
+})
+
+ipcRenderer.on('orbit:main-push-select', (_event, action, selectData) => {
+  if (typeof events.onMainPushSelectCallback === 'function') {
+    try {
+      const shouldEnter = events.onMainPushSelectCallback(action, selectData)
+      if (shouldEnter) ipcSend('pushMainEnter', action)
+    } catch (e) {
+      console.error(e)
+    }
+  }
+})
+
+const setExpandHeight = height => ipcSendSync('setExpendHeight', height)
+
+const utoolsApi = Object.freeze({
+  __event__: events,
+  __tools__: tools,
+
+  onPluginReady(callback) {
+    if (typeof callback !== 'function') return
+    events.onPluginReady = callback
+    if (pendingReady) {
+      try { callback() } catch (e) { console.error(e) }
+    }
+  },
+  onPluginEnter(callback) {
+    if (typeof callback !== 'function') return
+    events.onPluginEnter = callback
+    if (pendingEnter) {
+      const action = pendingEnter
+      try { callback(action) } catch (e) { console.error(e) }
+    }
+  },
+  onPluginOut(callback) {
+    if (typeof callback !== 'function') return
+    events.onPluginOut = callback
+  },
+  onPluginDetach(callback) {
+    if (typeof callback !== 'function') return
+    events.onPluginDetach = callback
+  },
+  onDbPull(callback) {
+    if (typeof callback !== 'function') return
+    events.onDbPull = callback
+  },
+  onMainPush(callback, selectCallback) {
+    if (typeof callback !== 'function') {
+      delete events.onMainPushCallback
+      delete events.onMainPushSelectCallback
+      return
+    }
+    events.onMainPushCallback = callback
+    if (typeof selectCallback === 'function') events.onMainPushSelectCallback = selectCallback
+    else delete events.onMainPushSelectCallback
+  },
+
+  registerTool(name, handler) {
+    if (typeof name !== 'string' || !/^[a-z][a-z0-9_]{0,63}$/.test(name)) {
+      throw new Error(`invalid tool name "${name}". Use lowercase snake_case, max 64 chars.`)
+    }
+    if (typeof handler !== 'function') {
+      if (handler === null) {
+        delete tools[name]
+        ipcSend('unregisterTool', name)
+        return
+      }
+      throw new TypeError(`tool "${name}" handler must be a function`)
+    }
+    tools[name] = handler
+    ipcSend('registerTool', name)
+  },
+
+  hideMainWindow: (isRestorePreWindow = true) => (
+    isRestorePreWindow === false
+      ? (ipcSend('hideMainWindow', false), true)
+      : ipcSendSync('hideMainWindow', true)
+  ),
+  showMainWindow: () => ipcSendSync('showMainWindow'),
+  setExpendHeight: setExpandHeight,
+  setExpandHeight: setExpandHeight,
+
+  setSubInput(callback, placeholder = '', isFocus = true) {
+    if (typeof callback !== 'function') return false
+    events.onSubInputChange = callback
+    return ipcSendSync('setSubInput', { placeholder: String(placeholder ?? ''), isFocus: isFocus !== false })
+  },
+  removeSubInput() {
+    delete events.onSubInputChange
+    return ipcSendSync('removeSubInput')
+  },
+  setSubInputValue: text => ipcSendSync('setSubInputValue', String(text ?? '')),
+  subInputFocus: () => ipcSendSync('subInputFocus'),
+  subInputSelect: () => ipcSendSync('subInputSelect'),
+  subInputBlur: () => ipcSendSync('subInputBlur'),
+
+  createBrowserWindow(url, options, callback) {
+    const desc = ipcSendSync('createBrowserWindow', { url, options })
+    const id = desc.id
+    if (typeof callback === 'function') {
+      events[`cbw:${id}`] = callback
+    }
+    for (const method of desc.methods) {
+      desc[method] = (...args) => ipcSendSync('pluginBrowserWindowMethod', { id, method, args })
+    }
+    delete desc.methods
+    for (const method of desc.invokes) {
+      desc[method] = (...args) => ipcInvoke('pluginBrowserWindowInvoke', { id, method, args })
+    }
+    delete desc.invokes
+    for (const method of desc.webContents.methods) {
+      desc.webContents[method] = (...args) => ipcSendSync('pluginBrowserWindowMethod', { id, target: 'webContents', method, args })
+    }
+    delete desc.webContents.methods
+    for (const method of desc.webContents.invokes) {
+      desc.webContents[method] = (...args) => ipcInvoke('pluginBrowserWindowInvoke', { id, target: 'webContents', method, args })
+    }
+    delete desc.webContents.invokes
+    return desc
+  },
+
+  sendToParent: (channel, ...args) => ipcSend('sendToParent', { channel, args }),
+  outPlugin: isKill => ipcSend('outPlugin', Boolean(isKill)),
+  isDarkColors: () => ipcSendSync('isDarkColors'),
+  isDev: () => ipcSendSync('isDev'),
+  getUser: () => ipcSendSync('getUser'),
+  getLocalId: () => ipcSendSync('getLocalId'),
+  getNativeId: () => ipcSendSync('getNativeId'),
+  getAppName: () => ipcSendSync('getAppName'),
+  getAppVersion: () => ipcSendSync('getAppVersion'),
+  getPath: name => ipcSendSync('getPath', name),
+  getFileIcon: filePath => ipcSendSync('getFileIcon', filePath),
+  getWindowType: () => ipcSendSync('getWindowType'),
+
+  setFeature: feature => ipcSendSync('setFeature', feature),
+  removeFeature: code => ipcSendSync('removeFeature', code),
+  getFeatures: codes => ipcSendSync('getFeatures', codes),
+  redirect: (label, payload) => ipcSendSync('redirect', { label, payload }),
+
+  showNotification: (body, clickFeatureCode) => ipcSend('showNotification', { body, clickFeatureCode }),
+  showOpenDialog: options => ipcSendSync('showOpenDialog', options),
+  showSaveDialog: options => ipcSendSync('showSaveDialog', options),
+  findInPage: (text, options) => ipcSend('findInPage', { text, options }),
+  stopFindInPage: action => ipcSend('stopFindInPage', action),
+  startDrag: filePath => ipcSend('startDrag', filePath),
+
+  copyText: text => ipcSendSync('copyText', text),
+  copyImage: img => ipcSendSync('copyImage', img),
+  copyFile: filePath => ipcSendSync('copyFile', filePath),
+  getCopyedFiles: () => ipcSendSync('getCopyedFiles'),
+  hideMainWindowPasteText: text => ipcSendSync('hideMainWindowPasteText', text),
+  hideMainWindowPasteImage: img => ipcSendSync('hideMainWindowPasteImage', img),
+  hideMainWindowPasteFile: filePath => ipcSendSync('hideMainWindowPasteFile', filePath),
+
+  shellOpenExternal: url => ipcSend('shellOpenExternal', url),
+  shellOpenPath: fullPath => ipcSend('shellOpenPath', fullPath),
+  shellOpenItem: fullPath => ipcSend('shellOpenPath', fullPath),
+  shellShowItemInFolder: fullPath => ipcSend('shellShowItemInFolder', fullPath),
+  shellTrashItem: fullPath => ipcInvoke('shellTrashItem', fullPath),
+  shellBeep: () => ipcSend('shellBeep'),
+
+  getCursorScreenPoint: () => ipcSendSync('getCursorScreenPoint'),
+  getPrimaryDisplay: () => ipcSendSync('getPrimaryDisplay'),
+  getAllDisplays: () => ipcSendSync('getAllDisplays'),
+  getDisplayNearestPoint: point => ipcSendSync('getDisplayNearestPoint', point),
+  getDisplayMatching: rect => ipcSendSync('getDisplayMatching', rect),
+  screenToDipPoint: point => ipcSendSync('screenToDipPoint', point),
+  dipToScreenPoint: point => ipcSendSync('dipToScreenPoint', point),
+  screenToDipRect: rect => ipcSendSync('screenToDipRect', rect),
+  dipToScreenRect: rect => ipcSendSync('dipToScreenRect', rect),
+  desktopCaptureSources: options => ipcInvoke('desktopCaptureSources', options),
+  screenCapture(callback) {
+    ipcInvoke('screenCapture').then(dataUrl => {
+      if (typeof callback === 'function' && dataUrl) callback(dataUrl)
+    }).catch(() => {})
+  },
+
+  isMacOs: () => process.platform === 'darwin',
+  isMacOS: () => process.platform === 'darwin',
+  isWindows: () => process.platform === 'win32',
+  isLinux: () => process.platform === 'linux',
+  allAiModels: () => Promise.resolve([]),
+
+  db: Object.freeze({
+    put: doc => ipcSendSync('dbPut', doc),
+    get: id => ipcSendSync('dbGet', id),
+    remove: docOrId => ipcSendSync('dbRemove', docOrId),
+    bulkDocs: docs => ipcSendSync('dbBulkDocs', docs),
+    allDocs: key => ipcSendSync('dbAllDocs', key),
+    postAttachment: (docId, attachment, type) => ipcSendSync('dbPostAttachment', { docId, attachment, type }),
+    getAttachment: docId => ipcSendSync('dbGetAttachment', docId),
+    getAttachmentType: docId => ipcSendSync('dbGetAttachmentType', docId),
+    replicateStateFromCloud: () => 0,
+    promises: Object.freeze({
+      put: doc => ipcInvoke('dbPromisePut', doc),
+      get: id => ipcInvoke('dbPromiseGet', id),
+      remove: docOrId => ipcInvoke('dbPromiseRemove', docOrId),
+      bulkDocs: docs => ipcInvoke('dbPromiseBulkDocs', docs),
+      allDocs: key => ipcInvoke('dbPromiseAllDocs', key),
+      postAttachment: (docId, attachment, type) => ipcInvoke('dbPromisePostAttachment', { docId, attachment, type }),
+      getAttachment: docId => ipcInvoke('dbPromiseGetAttachment', docId),
+      getAttachmentType: docId => ipcInvoke('dbPromiseGetAttachmentType', docId),
+      replicateStateFromCloud: () => Promise.resolve(0)
+    })
+  }),
+
+  dbStorage: Object.freeze({
+    setItem: (key, value) => { ipcSendSync('dbStorageSetItem', { key: String(key), value }) },
+    getItem: key => ipcSendSync('dbStorageGetItem', String(key)),
+    removeItem: key => { ipcSendSync('dbStorageRemoveItem', String(key)) }
+  }),
+
+  dbCryptoStorage: Object.freeze({
+    setItem: (key, value) => { ipcSendSync('dbCryptoStorageSetItem', { key: String(key), value }) },
+    getItem: key => ipcSendSync('dbCryptoStorageGetItem', String(key)),
+    removeItem: key => { ipcSendSync('dbStorageRemoveItem', String(key)) }
+  })
+})
+
+window.utools = utoolsApi

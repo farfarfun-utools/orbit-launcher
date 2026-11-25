@@ -9,39 +9,43 @@
   <script src="renderer.js" defer></script>
 </head>
 <body>
-  <header class="titlebar">
-    <div class="brand"><img src="../assets/orbit.png" alt=""><strong>Orbit</strong></div>
-    <div class="title-actions">
-      <kbd id="shortcut" hidden></kbd>
-      <button id="pin" type="button" aria-pressed="false" aria-label="置顶窗口" title="置顶窗口（禁用失焦自动隐藏）">⌖</button>
-      <button id="hide" type="button" aria-label="隐藏窗口" title="隐藏窗口">×</button>
+  <header id="search-bar" class="search-bar">
+    <!-- Launcher input mode -->
+    <div id="launcher-bar" class="bar-content">
+      <div id="attach-chip" class="attach-chip" hidden>
+        <img id="attach-thumb" class="attach-thumb" alt="" hidden>
+        <span id="attach-icon" class="attach-icon"></span>
+        <span id="attach-label" class="attach-label"></span>
+        <button id="attach-clear" type="button" class="chip-close" aria-label="清除附件">×</button>
+      </div>
+      <input id="query" class="main-input" type="text" autocomplete="off" spellcheck="false" placeholder="Hi, Orbit" aria-label="搜索应用、插件或粘贴文件与图片">
     </div>
+
+    <!-- Active plugin mode (same 56px bar) -->
+    <div id="plugin-bar" class="bar-content" hidden>
+      <div class="plugin-pill">
+        <img id="plugin-icon" class="pill-icon" alt="" hidden>
+        <span id="plugin-name" class="pill-name"></span>
+        <button id="plugin-exit" type="button" class="chip-close" aria-label="退出插件" title="退出插件 (Esc)">×</button>
+      </div>
+      <input id="plugin-input" class="sub-input" type="text" autocomplete="off" spellcheck="false" aria-label="插件子输入框" hidden>
+      <div class="plugin-tools">
+        <button id="plugin-detach" type="button" class="bar-btn" aria-label="分离为独立窗口" title="分离为独立窗口 (Ctrl+D)">⧉</button>
+        <button id="plugin-menu" type="button" class="bar-btn" aria-label="插件菜单" title="更多操作">⋯</button>
+      </div>
+    </div>
+
+    <button id="brand-btn" type="button" class="brand-btn" aria-label="管理中心与设置" title="管理中心与设置">
+      <img src="../assets/orbit.png" alt="Orbit">
+    </button>
   </header>
-  <main id="launcher">
-    <div class="search">
-      <span class="search-icon" aria-hidden="true"></span>
-      <input id="query" type="search" autocomplete="off" spellcheck="false" placeholder="搜索应用、插件、算式（如 128*3.5），或输入网址" aria-label="搜索应用、插件、算式，或输入网址" role="combobox" aria-autocomplete="list" aria-controls="results" aria-expanded="true">
-      <button id="clear-query" type="button" aria-label="清空搜索" hidden>×</button>
-    </div>
-    <nav aria-label="结果分类">
-      <button type="button" data-filter="all" aria-pressed="true">全部 <span class="tab-count" data-count="all"></span></button>
-      <button type="button" data-filter="app" aria-pressed="false">应用 <span class="tab-count" data-count="app"></span></button>
-      <button type="button" data-filter="plugin" aria-pressed="false">插件 <span class="tab-count" data-count="plugin"></span></button>
-      <button type="button" data-filter="copy" aria-pressed="false">剪贴板 <span class="tab-count" data-count="copy"></span></button>
-    </nav>
-    <div id="results" role="listbox" aria-label="结果"></div>
-    <p id="status" role="status" hidden></p>
-    <footer>
-      <span><kbd>↑</kbd><kbd>↓</kbd> 选择 <kbd>↵</kbd> 打开 <kbd>Tab</kbd> 切分类</span>
-      <span><kbd>Esc</kbd> 清空 / 隐藏</span>
-    </footer>
+
+  <main id="panel" class="panel" hidden>
+    <div id="toast" class="toast" role="status" hidden></div>
+    <div id="groups" class="groups" role="listbox" aria-label="搜索结果"></div>
+    <div id="empty" class="empty" hidden>没有匹配的结果</div>
   </main>
-  <section id="plugin" aria-label="插件工具栏" hidden>
-    <button id="back" type="button" aria-label="返回启动器" title="返回启动器 (Esc)">←</button>
-    <img id="plugin-icon" class="plugin-icon" alt="" hidden>
-    <strong id="plugin-name"></strong>
-    <input id="plugin-input" type="search" autocomplete="off" aria-label="插件搜索" hidden>
-    <button id="plugin-devtools" type="button" class="tool-btn" aria-label="插件开发者工具" title="切换插件开发者工具">⌘</button>
-  </section>
+
+  <div id="drop-overlay" class="drop-overlay" hidden>松开以匹配处理该文件的插件</div>
 </body>
 </html>

@@ -1,5 +1,7 @@
 'use strict'
 
+const path = require('node:path')
+
 const MATH_CONSTANTS = Object.freeze({
   pi: Math.PI,
   e: Math.E
@@ -321,15 +323,91 @@ function compileRegex(raw) {
   }
 }
 
-function matchPluginMatchers(matchers, rawQuery) {
-  const query = typeof rawQuery === 'string' ? rawQuery.trim() : ''
-  if (!query || !Array.isArray(matchers) || !matchers.length) return []
+function matchFilesCondition(matcher, files) {
+  if (!Array.isArray(files) || !files.length) return false
+  if (files.length < matcher.minLength || files.length > matcher.maxLength) return false
+  const regex = matcher.match ? compileRegex(matcher.match) : null
+  const exts = Array.isArray(matcher.extensions) && matcher.extensions.length ? new Set(matcher.extensions) : null
+
+  return files.every(file => {
+    if (matcher.fileType === 'file' && !file.isFile) return false
+    if (matcher.fileType === 'directory' && !file.isDirectory) return false
+    const name = file.name || path.basename(file.path || '')
+    if (exts) {
+      const ext = path.extname(name).toLowerCase().replace(/^\./, '')
+      if (!exts.has(ext)) return false
+    }
+    if (regex && !regex.test(name) && !regex.test(file.path || '')) return false
+    return true
+  })
+}
+
+function matchPluginMatchers(matchers, rawQuery, attachment = null) {
+  if (!Array.isArray(matchers) || !matchers.length) return []
   const hits = []
+
+  // Attachment mode: files or img or long text
+  if (attachment && attachment.type === 'files' && Array.isArray(attachment.data) && attachment.data.length) {
+    const queryTerms = typeof rawQuery === 'string' ? rawQuery.trim().toLocaleLowerCase().split(/\s+/).filter(Boolean) : []
+    for (const item of matchers) {
+      if (item.matchType !== 'files') continue
+      if (!matchFilesCondition(item, attachment.data)) continue
+      if (queryTerms.length) {
+        const text = `${item.label} ${item.pluginName}`.toLocaleLowerCase()
+        if (!queryTerms.every(t => text.includes(t))) continue
+      }
+      hits.push({
+        id: item.id,
+        type: 'plugin',
+        icon: 'plugin',
+        iconUrl: item.iconUrl || null,
+        label: item.label,
+        hint: `${item.pluginName} · 处理 ${attachment.data.length} 个文件`,
+        matchType: 'files',
+        payload: attachment.data,
+        score: 160
+      })
+    }
+    return hits
+  }
+
+  if (attachment && attachment.type === 'img' && typeof attachment.data === 'string') {
+    const queryTerms = typeof rawQuery === 'string' ? rawQuery.trim().toLocaleLowerCase().split(/\s+/).filter(Boolean) : []
+    for (const item of matchers) {
+      if (item.matchType !== 'img') continue
+      if (queryTerms.length) {
+        const text = `${item.label} ${item.pluginName}`.toLocaleLowerCase()
+        if (!queryTerms.every(t => text.includes(t))) continue
+      }
+      hits.push({
+        id: item.id,
+        type: 'plugin',
+        icon: 'plugin',
+        iconUrl: item.iconUrl || null,
+        label: item.label,
+        hint: `${item.pluginName} · 处理图片`,
+        matchType: 'img',
+        payload: attachment.data,
+        score: 160
+      })
+    }
+    return hits
+  }
+
+  const effectiveText = attachment && attachment.type === 'text' && typeof attachment.data === 'string'
+    ? attachment.data
+    : typeof rawQuery === 'string'
+      ? rawQuery.trim()
+      : ''
+
+  if (!effectiveText) return []
+
   for (const item of matchers) {
-    if (query.length < item.minLength || query.length > item.maxLength) continue
+    if (item.matchType !== 'regex' && item.matchType !== 'over') continue
+    if (effectiveText.length < item.minLength || effectiveText.length > item.maxLength) continue
     if (item.matchType === 'regex') {
       const regex = compileRegex(item.match)
-      if (!regex || !regex.test(query)) continue
+      if (!regex || !regex.test(effectiveText)) continue
       hits.push({
         id: item.id,
         type: 'plugin',
@@ -338,13 +416,13 @@ function matchPluginMatchers(matchers, rawQuery) {
         label: item.label,
         hint: `${item.pluginName} · 匹配输入文本`,
         matchType: 'regex',
-        payload: query,
-        score: 140
+        payload: effectiveText,
+        score: 145
       })
     } else if (item.matchType === 'over') {
       if (item.exclude) {
         const excludeRe = compileRegex(item.exclude)
-        if (excludeRe && excludeRe.test(query)) continue
+        if (excludeRe && excludeRe.test(effectiveText)) continue
       }
       hits.push({
         id: item.id,
@@ -354,7 +432,7 @@ function matchPluginMatchers(matchers, rawQuery) {
         label: item.label,
         hint: `${item.pluginName} · 发送当前文本`,
         matchType: 'over',
-        payload: query,
+        payload: effectiveText,
         score: 55
       })
     }
@@ -362,18 +440,20 @@ function matchPluginMatchers(matchers, rawQuery) {
   return hits
 }
 
-function filterAndRankEntries({ entries, matchers = [], query = '', filter = 'all', usage = {}, now = Date.now(), urlCheck, bareUrlCheck }) {
+function filterAndRankEntries({ entries, matchers = [], query = '', attachment = null, filter = 'all', usage = {}, now = Date.now(), urlCheck, bareUrlCheck }) {
   const trimmed = query.trim()
+
+  if (attachment && (attachment.type === 'files' || attachment.type === 'img')) {
+    const matcherHits = matchPluginMatchers(matchers, trimmed, attachment)
+    return matcherHits.map(({ score: _s, ...rest }) => ({ ...rest, ranges: [] }))
+  }
+
   const terms = trimmed.toLocaleLowerCase().split(/\s+/).filter(Boolean)
-
   const scored = []
-  entries.forEach((item, originalIndex) => {
-    const filterAllows = filter === 'all' ||
-      filter === item.type ||
-      (filter === 'copy' && (item.id === 'clipboard' || item.id === 'clipboard-clear')) ||
-      (filter === 'plugin' && item.id === 'import')
-    if (!filterAllows) return
 
+  entries.forEach((item, originalIndex) => {
+    const filterAllows = filter === 'all' || filter === item.type
+    if (!filterAllows) return
     const result = scoreEntry(item, terms, usage, now)
     if (!result.matched) return
     scored.push({
@@ -386,15 +466,6 @@ function filterAndRankEntries({ entries, matchers = [], query = '', filter = 'al
 
   if (terms.length) {
     scored.sort((a, b) => b._score - a._score || a._order - b._order)
-  } else {
-    // When query is empty, prioritize pinned clipboard items in copy tab, and boost frequently used apps/plugins gently in 'app'/'plugin' tabs
-    if (filter === 'app' || filter === 'plugin') {
-      scored.sort((a, b) => {
-        if (a.type === 'action' && b.type !== 'action') return -1
-        if (b.type === 'action' && a.type !== 'action') return 1
-        return b._score - a._score || a._order - b._order
-      })
-    }
   }
 
   const dynamic = []
@@ -410,7 +481,7 @@ function filterAndRankEntries({ entries, matchers = [], query = '', filter = 'al
         hint: `${math.expression} · 按回车复制结果`,
         value: math.formatted,
         ranges: [],
-        _score: 200
+        _score: 210
       })
     }
 
@@ -426,24 +497,24 @@ function filterAndRankEntries({ entries, matchers = [], query = '', filter = 'al
         hint: '在默认浏览器中打开',
         value: targetUrl,
         ranges: [],
-        _score: explicitUrl ? 190 : 130
+        _score: explicitUrl ? 195 : 130
       })
     }
   }
 
-  if ((filter === 'all' || filter === 'plugin') && trimmed) {
-    const matcherHits = matchPluginMatchers(matchers, trimmed)
+  if ((filter === 'all' || filter === 'plugin') && (trimmed || attachment?.type === 'text')) {
+    const matcherHits = matchPluginMatchers(matchers, trimmed, attachment)
     for (const hit of matcherHits) {
-      dynamic.push({ ...hit, ranges: [] })
+      dynamic.push({ ...hit, _score: hit.score, ranges: [] })
     }
   }
 
   const combined = [...dynamic, ...scored]
-  if (terms.length && dynamic.length) {
+  if ((terms.length || attachment?.type === 'text') && dynamic.length) {
     combined.sort((a, b) => (b._score || 0) - (a._score || 0) || (a._order ?? -1) - (b._order ?? -1))
   }
 
-  return combined.map(({ _score, _order, ...rest }) => rest)
+  return combined.map(({ _score, _order, score, ...rest }) => rest)
 }
 
 module.exports = {
@@ -451,6 +522,7 @@ module.exports = {
   filterAndRankEntries,
   formatMathResult,
   frecencyScore,
+  matchFilesCondition,
   matchPluginMatchers,
   matchText,
   scoreEntry

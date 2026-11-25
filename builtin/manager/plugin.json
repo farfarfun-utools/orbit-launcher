@@ -1,0 +1,27 @@
+{
+  "pluginName": "管理中心",
+  "version": "1.0.0",
+  "description": "Orbit 内置插件管理、偏好设置与功能总览",
+  "main": "index.html",
+  "preload": "preload.js",
+  "pluginSetting": {
+    "height": 580
+  },
+  "features": [
+    {
+      "code": "plugins",
+      "explain": "管理已安装的本地插件与批量导入",
+      "cmds": ["插件管理", "管理中心", "plugins"]
+    },
+    {
+      "code": "settings",
+      "explain": "外观主题、全局快捷键与常规偏好设置",
+      "cmds": ["设置", "偏好设置", "settings"]
+    },
+    {
+      "code": "tools",
+      "explain": "查看所有插件指令与注册的 AI 工具",
+      "cmds": ["所有功能", "AI 工具", "tools"]
+    }
+  ]
+}

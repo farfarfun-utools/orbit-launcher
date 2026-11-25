@@ -1,0 +1,17 @@
+{
+  "pluginName": "剪贴板历史",
+  "version": "1.0.0",
+  "description": "检索、置顶与管理本次运行期间复制的文本",
+  "main": "index.html",
+  "preload": "preload.js",
+  "pluginSetting": {
+    "height": 520
+  },
+  "features": [
+    {
+      "code": "clipboard",
+      "explain": "搜索并复制剪贴板历史记录",
+      "cmds": ["剪贴板", "剪贴板历史", "clipboard"]
+    }
+  ]
+}

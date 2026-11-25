@@ -4,27 +4,36 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>便笺</title>
 <style>
-  :root { color-scheme: dark; font: 15px Inter, system-ui, sans-serif; color: #f3f2ff; background: #161729; }
+  :root {
+    --bg: #f4f4f4; --surface: #ffffff; --fg: #222; --muted: #767676;
+    --border: rgba(0,0,0,0.12); --accent: #2563eb;
+  }
+  :root[data-theme="dark"] {
+    --bg: #303133; --surface: #252628; --fg: #f0f0f0; --muted: #9c9da5;
+    --border: rgba(255,255,255,0.12); --accent: #60a5fa;
+  }
   * { box-sizing: border-box; }
-  body { margin: 0; padding: 18px 20px; display: flex; flex-direction: column; height: 100vh; gap: 12px; }
+  body {
+    margin: 0; padding: 16px 20px; display: flex; flex-direction: column; height: 100vh; gap: 12px;
+    background: var(--bg); color: var(--fg);
+    font: 15px system-ui, "PingFang SC", "Helvetica Neue", "Microsoft YaHei", sans-serif;
+  }
   .head { display: flex; align-items: baseline; justify-content: space-between; gap: 12px; }
-  label { font-weight: 600; color: #e2e0f7; }
-  .meta { font-size: 12px; color: #9c9ab8; }
+  label { font-weight: 600; }
+  .meta { font-size: 12px; color: var(--muted); }
   textarea {
     flex: 1; width: 100%; min-height: 180px; padding: 14px 16px; resize: none;
-    color: inherit; background: #101120; border: 1px solid #444365; border-radius: 12px;
+    color: inherit; background: var(--surface); border: 1px solid var(--border); border-radius: 10px;
     font: inherit; line-height: 1.65;
   }
-  textarea:focus-visible { outline: 2px solid #b9a9ff; outline-offset: 1px; }
+  textarea:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
   .actions { display: flex; align-items: center; gap: 10px; }
   button {
-    padding: 8px 14px; border: 0; border-radius: 8px; font: 600 13px Inter, system-ui, sans-serif;
-    cursor: pointer; transition: opacity .15s ease;
+    padding: 8px 14px; border: 1px solid var(--border); border-radius: 7px; font: 600 13px inherit;
+    cursor: pointer; background: var(--surface); color: var(--fg);
   }
-  button:hover { opacity: .9; }
-  #copy { color: #151627; background: #e3ffaf; }
-  #clear { color: #d6d4ec; background: #292845; }
-  output { margin-left: auto; font-size: 13px; color: #c2c0db; }
+  #copy { color: #fff; background: var(--accent); border-color: transparent; }
+  output { margin-left: auto; font-size: 13px; color: var(--muted); }
 </style>
 <div class="head">
   <label for="note">本地便笺</label>

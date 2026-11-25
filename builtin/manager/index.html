@@ -1,0 +1,383 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <title>管理中心</title>
+  <style>
+    :root {
+      --bg: #f4f4f4;
+      --surface: #ffffff;
+      --sidebar: #ececec;
+      --fg: #222222;
+      --muted: #767676;
+      --border: rgba(0, 0, 0, 0.08);
+      --accent: #2563eb;
+      --accent-soft: rgba(37, 99, 235, 0.12);
+      --danger: #dc2626;
+    }
+    :root[data-theme="dark"] {
+      --bg: #303133;
+      --surface: #393b3e;
+      --sidebar: #28292b;
+      --fg: #efefef;
+      --muted: #9c9da5;
+      --border: rgba(255, 255, 255, 0.09);
+      --accent: #60a5fa;
+      --accent-soft: rgba(96, 165, 250, 0.16);
+      --danger: #f87171;
+    }
+    * { box-sizing: border-box; }
+    [hidden] { display: none !important; }
+    html, body {
+      margin: 0; width: 100%; height: 100%; overflow: hidden;
+      background: var(--bg); color: var(--fg);
+      font-family: system-ui, "PingFang SC", "Helvetica Neue", "Microsoft YaHei", sans-serif;
+      font-size: 14px;
+    }
+    .layout { display: flex; width: 100%; height: 100%; }
+    aside {
+      width: 176px; flex: 0 0 176px; background: var(--sidebar);
+      border-right: 1px solid var(--border); padding: 14px 10px;
+      display: flex; flex-direction: column; gap: 4px;
+    }
+    .nav-btn {
+      width: 100%; text-align: left; border: 0; border-radius: 8px;
+      padding: 9px 12px; background: transparent; color: var(--fg);
+      font-size: 14px; cursor: pointer;
+    }
+    .nav-btn:hover { background: var(--border); }
+    .nav-btn.active { background: var(--accent-soft); color: var(--accent); font-weight: 600; }
+    .version-foot { margin-top: auto; padding: 8px 10px; font-size: 12px; color: var(--muted); }
+    main { flex: 1; min-width: 0; overflow-y: auto; padding: 18px 20px; }
+    .header { display: flex; align-items: center; justify-content: space-between; gap: 10px; margin-bottom: 14px; }
+    h2 { margin: 0; font-size: 18px; }
+    .btn-group { display: flex; gap: 8px; }
+    button.btn {
+      border: 1px solid var(--border); background: var(--surface); color: var(--fg);
+      border-radius: 7px; padding: 7px 12px; font-size: 13px; cursor: pointer;
+    }
+    button.btn:hover { border-color: var(--accent); color: var(--accent); }
+    button.btn.primary { background: var(--accent); color: #fff; border-color: transparent; }
+    button.btn.primary:hover { opacity: 0.92; color: #fff; }
+    button.btn.danger:hover { border-color: var(--danger); color: var(--danger); }
+    .msg { margin-bottom: 12px; padding: 8px 12px; border-radius: 7px; font-size: 13px; background: var(--accent-soft); color: var(--accent); }
+    .card {
+      background: var(--surface); border: 1px solid var(--border); border-radius: 10px;
+      padding: 13px 15px; margin-bottom: 10px;
+    }
+    .plugin-head { display: flex; align-items: center; gap: 12px; }
+    .plugin-logo {
+      width: 38px; height: 38px; border-radius: 9px; background: var(--accent-soft);
+      color: var(--accent); display: grid; place-items: center; font-size: 19px; overflow: hidden; flex: 0 0 auto;
+    }
+    .plugin-logo img { width: 34px; height: 34px; object-fit: contain; }
+    .plugin-info { flex: 1; min-width: 0; }
+    .plugin-title { font-weight: 600; font-size: 15px; }
+    .plugin-ver { font-size: 12px; color: var(--muted); margin-left: 6px; font-weight: 400; }
+    .plugin-desc { font-size: 12px; color: var(--muted); margin-top: 2px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+    .pills { display: flex; flex-wrap: wrap; gap: 5px; margin-top: 9px; }
+    .pill {
+      font-size: 11px; padding: 2px 7px; border-radius: 5px;
+      background: var(--bg); color: var(--muted); border: 1px solid var(--border);
+    }
+    .pill.tool { color: var(--accent); border-color: var(--accent-soft); background: var(--accent-soft); }
+    .setting-row {
+      display: flex; align-items: center; justify-content: space-between; gap: 16px;
+      padding: 12px 0; border-bottom: 1px solid var(--border);
+    }
+    .setting-row:last-child { border-bottom: 0; }
+    .setting-title { font-weight: 600; font-size: 14px; }
+    .setting-sub { font-size: 12px; color: var(--muted); margin-top: 2px; }
+    select {
+      padding: 6px 10px; border-radius: 7px; border: 1px solid var(--border);
+      background: var(--bg); color: var(--fg); font-size: 13px;
+    }
+    input[type="checkbox"] { width: 18px; height: 18px; accent-color: var(--accent); cursor: pointer; }
+  </style>
+</head>
+<body>
+  <div class="layout">
+    <aside>
+      <button class="nav-btn active" data-tab="plugins">已安装插件</button>
+      <button class="nav-btn" data-tab="settings">偏好设置</button>
+      <button class="nav-btn" data-tab="tools">功能与 AI 工具</button>
+      <div class="version-foot" id="meta"></div>
+    </aside>
+    <main>
+      <div id="msg" class="msg" hidden></div>
+
+      <section id="tab-plugins">
+        <div class="header">
+          <h2>已安装插件</h2>
+          <div class="btn-group">
+            <button id="btn-import-file" class="btn">导入 plugin.json</button>
+            <button id="btn-import-dir" class="btn primary">批量扫描目录导入</button>
+          </div>
+        </div>
+        <div id="plugin-list"></div>
+      </section>
+
+      <section id="tab-settings" hidden>
+        <div class="header"><h2>偏好设置</h2></div>
+        <div class="card">
+          <div class="setting-row">
+            <div>
+              <div class="setting-title">主题外观</div>
+              <div class="setting-sub">与系统深浅色联动，或固定浅色 / 深色模式</div>
+            </div>
+            <select id="pref-theme">
+              <option value="system">跟随系统</option>
+              <option value="light">浅色 (#f4f4f4)</option>
+              <option value="dark">深色 (#303133)</option>
+            </select>
+          </div>
+          <div class="setting-row">
+            <div>
+              <div class="setting-title">全局呼出快捷键</div>
+              <div class="setting-sub" id="hotkey-hint">当前生效快捷键</div>
+            </div>
+            <select id="pref-hotkey">
+              <option value="Alt+Space">Alt + Space</option>
+              <option value="CommandOrControl+Shift+Space">Ctrl/Cmd + Shift + Space</option>
+              <option value="CommandOrControl+Space">Ctrl/Cmd + Space</option>
+              <option value="Alt+Q">Alt + Q</option>
+            </select>
+          </div>
+          <div class="setting-row">
+            <div>
+              <div class="setting-title">失去焦点自动隐藏</div>
+              <div class="setting-sub">点击其他窗口时自动隐藏主搜索框</div>
+            </div>
+            <input id="pref-blur" type="checkbox">
+          </div>
+          <div class="setting-row">
+            <div>
+              <div class="setting-title">自动记录剪贴板历史</div>
+              <div class="setting-sub">在运行期间记录复制的文本供「剪贴板」插件检索</div>
+            </div>
+            <input id="pref-clip" type="checkbox">
+          </div>
+        </div>
+      </section>
+
+      <section id="tab-tools" hidden>
+        <div class="header"><h2>所有功能与 AI 工具</h2></div>
+        <div id="tools-list"></div>
+      </section>
+    </main>
+  </div>
+
+  <script>
+    let state = null
+    let activeTab = 'plugins'
+    let filterText = ''
+
+    function syncTheme() {
+      document.documentElement.dataset.theme = utools.isDarkColors() ? 'dark' : 'light'
+    }
+
+    function flash(text) {
+      const el = document.getElementById('msg')
+      el.textContent = text
+      el.hidden = !text
+      if (text) setTimeout(() => { if (el.textContent === text) el.hidden = true }, 3000)
+    }
+
+    function switchTab(tab) {
+      activeTab = ['plugins', 'settings', 'tools'].includes(tab) ? tab : 'plugins'
+      document.querySelectorAll('.nav-btn').forEach(b => b.classList.toggle('active', b.dataset.tab === activeTab))
+      document.getElementById('tab-plugins').hidden = activeTab !== 'plugins'
+      document.getElementById('tab-settings').hidden = activeTab !== 'settings'
+      document.getElementById('tab-tools').hidden = activeTab !== 'tools'
+    }
+
+    function renderPlugins() {
+      const box = document.getElementById('plugin-list')
+      const term = filterText.trim().toLocaleLowerCase()
+      const list = (state?.plugins || []).filter(p => {
+        if (!term) return true
+        return `${p.name} ${p.description} ${p.features.map(f => f.commands.join(' ')).join(' ')}`.toLocaleLowerCase().includes(term)
+      })
+      box.replaceChildren(...list.map(p => {
+        const card = document.createElement('div')
+        card.className = 'card'
+
+        const head = document.createElement('div')
+        head.className = 'plugin-head'
+        const logo = document.createElement('div')
+        logo.className = 'plugin-logo'
+        if (p.iconUrl) {
+          const img = document.createElement('img')
+          img.src = p.iconUrl
+          logo.append(img)
+        } else {
+          logo.textContent = '◇'
+        }
+
+        const info = document.createElement('div')
+        info.className = 'plugin-info'
+        const title = document.createElement('div')
+        title.className = 'plugin-title'
+        title.textContent = p.name
+        if (p.version) {
+          const ver = document.createElement('span')
+          ver.className = 'plugin-ver'
+          ver.textContent = `v${p.version}${p.isBuiltin ? ' · 内置' : ''}`
+          title.append(ver)
+        }
+        const desc = document.createElement('div')
+        desc.className = 'plugin-desc'
+        desc.textContent = p.description || p.root
+        info.append(title, desc)
+
+        const actions = document.createElement('div')
+        actions.className = 'btn-group'
+        if (p.features.length && p.name !== '管理中心') {
+          const openBtn = document.createElement('button')
+          openBtn.className = 'btn'
+          openBtn.textContent = '打开'
+          openBtn.onclick = () => window.orbitManager.openPlugin(p.id, p.features[0].code)
+          actions.append(openBtn)
+        }
+        const dirBtn = document.createElement('button')
+        dirBtn.className = 'btn'
+        dirBtn.textContent = '目录'
+        dirBtn.onclick = () => window.orbitManager.openFolder(p.root)
+        actions.append(dirBtn)
+
+        if (!p.isBuiltin) {
+          const delBtn = document.createElement('button')
+          delBtn.className = 'btn danger'
+          delBtn.textContent = '移除'
+          delBtn.onclick = async () => {
+            await window.orbitManager.removePlugin(p.manifest)
+            flash(`已移除插件「${p.name}」`)
+            await refresh()
+          }
+          actions.append(delBtn)
+        }
+
+        head.append(logo, info, actions)
+        card.append(head)
+
+        const pills = document.createElement('div')
+        pills.className = 'pills'
+        for (const f of p.features) {
+          for (const c of f.commands) {
+            const pill = document.createElement('span')
+            pill.className = 'pill'
+            pill.textContent = c
+            pills.append(pill)
+          }
+          for (const m of f.matchers) {
+            const pill = document.createElement('span')
+            pill.className = 'pill'
+            pill.textContent = m
+            pills.append(pill)
+          }
+        }
+        for (const t of p.tools || []) {
+          const pill = document.createElement('span')
+          pill.className = 'pill tool'
+          pill.textContent = `tool: ${t}`
+          pills.append(pill)
+        }
+        if (pills.childElementCount) card.append(pills)
+        return card
+      }))
+    }
+
+    function renderTools() {
+      const box = document.getElementById('tools-list')
+      const rows = (state?.plugins || []).filter(p => p.features.length || p.tools.length)
+      box.replaceChildren(...rows.map(p => {
+        const card = document.createElement('div')
+        card.className = 'card'
+        const h = document.createElement('div')
+        h.className = 'plugin-title'
+        h.textContent = `${p.name} (${p.features.length} 个功能${p.tools.length ? ` · ${p.tools.length} 个 AI 工具` : ''})`
+        card.append(h)
+        const pills = document.createElement('div')
+        pills.className = 'pills'
+        for (const f of p.features) {
+          const el = document.createElement('span')
+          el.className = 'pill'
+          el.textContent = `${f.code}: ${f.commands.concat(f.matchers).join(' / ')}`
+          pills.append(el)
+        }
+        for (const t of p.tools) {
+          const el = document.createElement('span')
+          el.className = 'pill tool'
+          el.textContent = `AI Tool · ${t}`
+          pills.append(el)
+        }
+        card.append(pills)
+        return card
+      }))
+    }
+
+    function renderSettings() {
+      if (!state) return
+      document.getElementById('pref-theme').value = state.prefs.theme || 'system'
+      document.getElementById('pref-hotkey').value = state.prefs.hotkey || 'Alt+Space'
+      document.getElementById('hotkey-hint').textContent = `当前生效：${state.shortcut || '未注册'}`
+      document.getElementById('pref-blur').checked = state.prefs.hideOnBlur !== false
+      document.getElementById('pref-clip').checked = state.prefs.clipboardAutoStart !== false
+    }
+
+    async function refresh() {
+      state = await window.orbitManager.getState()
+      syncTheme()
+      document.getElementById('meta').textContent = `Orbit v${state.appVersion}\n${state.appCount} 应用 · ${state.plugins.length} 插件`
+      renderPlugins()
+      renderSettings()
+      renderTools()
+    }
+
+    document.querySelectorAll('.nav-btn').forEach(b => b.addEventListener('click', () => switchTab(b.dataset.tab)))
+
+    document.getElementById('btn-import-file').addEventListener('click', async () => {
+      try {
+        const res = await window.orbitManager.importFile()
+        if (res && !res.canceled) { flash(`已导入插件「${res.name}」`); await refresh() }
+      } catch (e) { flash(e.message) }
+    })
+
+    document.getElementById('btn-import-dir').addEventListener('click', async () => {
+      try {
+        const res = await window.orbitManager.importDir()
+        if (res && !res.canceled) {
+          flash(res.added ? `成功批量导入 ${res.added} 个插件（共发现 ${res.totalFound} 个）` : `共扫描到 ${res.totalFound} 个插件，均已导入`)
+          await refresh()
+        }
+      } catch (e) { flash(e.message) }
+    })
+
+    document.getElementById('pref-theme').addEventListener('change', async e => {
+      await window.orbitManager.updatePrefs({ theme: e.target.value })
+      await refresh()
+    })
+    document.getElementById('pref-hotkey').addEventListener('change', async e => {
+      const res = await window.orbitManager.updatePrefs({ hotkey: e.target.value })
+      flash(`全局快捷键已切换为：${res.shortcut || e.target.value}`)
+      await refresh()
+    })
+    document.getElementById('pref-blur').addEventListener('change', async e => {
+      await window.orbitManager.updatePrefs({ hideOnBlur: e.target.checked })
+    })
+    document.getElementById('pref-clip').addEventListener('change', async e => {
+      await window.orbitManager.updatePrefs({ clipboardAutoStart: e.target.checked })
+    })
+
+    utools.onPluginEnter(({ code }) => {
+      utools.setExpendHeight(580)
+      switchTab(code)
+      utools.setSubInput(({ text }) => {
+        filterText = text
+        renderPlugins()
+      }, '筛选已安装的插件或指令…', false)
+      refresh()
+    })
+  </script>
+</body>
+</html>
