@@ -52,10 +52,14 @@ jobs:
             runner: ubuntu-latest
             build_cmd: npm run build:linux
             asset_path: release/*.deb
-          - label: macos-dmg
+          - label: macos-arm64-dmg
             runner: macos-latest
-            build_cmd: npm run build:mac
-            asset_path: release/*.dmg
+            build_cmd: npm run build:mac:arm64
+            asset_path: release/*-arm64.dmg
+          - label: macos-x64-dmg
+            runner: macos-latest
+            build_cmd: npm run build:mac:x64
+            asset_path: release/*-x64.dmg
           - label: windows-exe
             runner: windows-latest
             build_cmd: npm run build:win
