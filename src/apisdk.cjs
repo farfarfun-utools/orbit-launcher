@@ -1,6 +1,9 @@
 'use strict'
 
 const { ipcRenderer } = require('electron')
+const fs = require('node:fs')
+const Module = require('node:module')
+const path = require('node:path')
 
 const _setImmediate = setImmediate
 process.once('loaded', () => {
@@ -313,3 +316,73 @@ const utoolsApi = Object.freeze({
 })
 
 window.utools = utoolsApi
+
+// Load plugin's own preload.js explicitly in CommonJS mode (immune to ancestor "type": "module" package.json)
+function resolveRelativeInPlugin(baseFile, specifier, pluginRoot) {
+  const baseDir = path.dirname(baseFile)
+  const rawTarget = path.resolve(baseDir, specifier)
+  const candidates = [
+    rawTarget,
+    `${rawTarget}.js`,
+    `${rawTarget}.cjs`,
+    `${rawTarget}.json`,
+    path.join(rawTarget, 'index.js'),
+    path.join(rawTarget, 'index.cjs')
+  ]
+  for (const candidate of candidates) {
+    try {
+      const real = fs.realpathSync(candidate)
+      const rel = path.relative(pluginRoot, real)
+      if (!rel || rel === '..' || rel.startsWith(`..${path.sep}`)) continue
+      if (fs.statSync(real).isFile()) return real
+    } catch { /* try next */ }
+  }
+  return null
+}
+
+function loadPluginCommonJS(entryPath, pluginRoot) {
+  const realRoot = fs.realpathSync(pluginRoot)
+  const cache = new Map()
+
+  function loadFile(filePath) {
+    const realFile = fs.realpathSync(filePath)
+    if (cache.has(realFile)) return cache.get(realFile).exports
+
+    const ext = path.extname(realFile).toLowerCase()
+    const mod = { exports: {}, filename: realFile, id: realFile, loaded: false }
+    cache.set(realFile, mod)
+
+    if (ext === '.json') {
+      mod.exports = JSON.parse(fs.readFileSync(realFile, 'utf8'))
+      mod.loaded = true
+      return mod.exports
+    }
+
+    const nativeRequire = Module.createRequire(realFile)
+    const customRequire = specifier => {
+      if (typeof specifier === 'string' && (specifier.startsWith('./') || specifier.startsWith('../'))) {
+        const local = resolveRelativeInPlugin(realFile, specifier, realRoot)
+        if (local) return loadFile(local)
+      }
+      return nativeRequire(specifier)
+    }
+    customRequire.resolve = nativeRequire.resolve
+
+    const code = fs.readFileSync(realFile, 'utf8').replace(/^\uFEFF/, '')
+    const wrapper = new Function('exports', 'require', 'module', '__filename', '__dirname', code)
+    wrapper(mod.exports, customRequire, mod, realFile, path.dirname(realFile))
+    mod.loaded = true
+    return mod.exports
+  }
+
+  return loadFile(entryPath)
+}
+
+try {
+  const meta = ipcSendSync('__getPreloadMeta')
+  if (meta && typeof meta.preload === 'string' && typeof meta.root === 'string') {
+    loadPluginCommonJS(meta.preload, meta.root)
+  }
+} catch (error) {
+  console.error('[Orbit] Failed to load plugin preload:', error)
+}

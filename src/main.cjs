@@ -16,6 +16,7 @@ const {
   bareDomainURL, desktopApps, discoverPluginManifests, parseExecCommand,
   pluginFile, readPlugin, webURL
 } = require('./catalog.cjs')
+const { installPluginPackage } = require('./installer.cjs')
 const { PluginDatabase } = require('./plugin-db.cjs')
 const { filterAndRankEntries } = require('./search.cjs')
 const { UsageStore } = require('./usage.cjs')
@@ -135,9 +136,33 @@ function getPluginDb(pluginId) {
 function getPluginSession(pluginId) {
   if (pluginSessions.has(pluginId)) return pluginSessions.get(pluginId)
   const ses = session.fromPartition(`persist:orbit-plugin-${pluginId}`)
-  ses.setPreloads([APISDK_PATH])
+  if (typeof ses.setPreloads === 'function') {
+    ses.setPreloads([APISDK_PATH])
+  } else if (typeof ses.registerPreloadScript === 'function') {
+    ses.registerPreloadScript({ type: 'frame', filePath: APISDK_PATH })
+  }
   pluginSessions.set(pluginId, ses)
   return ses
+}
+
+function installedPluginsDir() {
+  return path.join(app.getPath('userData'), 'installed-plugins')
+}
+
+function removeInstalledPlugin(manifestPath) {
+  if (typeof manifestPath !== 'string' || BUILTIN_MANIFESTS.has(manifestPath)) return false
+  if (active?.plugin.manifest === manifestPath) closePlugin(true)
+  const next = manifests.filter(m => m !== manifestPath)
+  savePlugins(next)
+  try {
+    const installRoot = fs.realpathSync(installedPluginsDir())
+    const pluginDir = path.dirname(fs.realpathSync(manifestPath))
+    const rel = path.relative(installRoot, pluginDir)
+    if (rel && rel !== '..' && !rel.startsWith(`..${path.sep}`)) {
+      fs.rmSync(pluginDir, { recursive: true, force: true })
+    }
+  } catch { /* ignore if external dir or already removed */ }
+  return true
 }
 
 function getNativeId() {
@@ -460,9 +485,9 @@ function rebuildCatalog() {
       id: 'action:import-file',
       type: 'action',
       icon: 'plus',
-      label: '导入本地插件',
-      hint: '选择单个插件的 plugin.json',
-      keywords: ['import', 'plugin', '导入插件', '本地插件']
+      label: '安装本地插件',
+      hint: '支持 .upx / .zip 安装包或 plugin.json',
+      keywords: ['import', 'install', 'upx', 'zip', 'plugin', '导入插件', '安装插件', '本地插件']
     },
     {
       id: 'action:import-dir',
@@ -577,6 +602,24 @@ function searchEntries(rawQuery = '', attachment = null) {
   const recommended = []
   const rows = []
 
+  // Dragging or pasting a .upx / .zip / plugin.json offers one-click installation
+  if (attachment?.type === 'files' && attachment.data.length === 1 && attachment.data[0].isFile) {
+    const f = attachment.data[0]
+    const lower = f.name.toLowerCase()
+    if (lower.endsWith('.upx') || lower.endsWith('.zip') || lower === 'plugin.json') {
+      rows.push({
+        id: 'action:install-dropped',
+        type: 'action',
+        icon: 'plus',
+        iconUrl: null,
+        label: `安装插件：${f.name}`,
+        hint: f.path,
+        payload: f.path,
+        ranges: []
+      })
+    }
+  }
+
   for (const item of ranked) {
     const serialized = serializeItem(item, pinnedSet)
     if (item.type === 'calc' || item.type === 'url') {
@@ -658,9 +701,6 @@ async function openPlugin(plugin, feature, enterType = 'text', enterPayload = nu
     nodeIntegrationInSubFrames: false,
     webSecurity: false,
     spellcheck: false
-  }
-  if (plugin.preload) {
-    webPreferences.preload = plugin.preload
   }
 
   const view = new WebContentsView({ webPreferences })
@@ -849,8 +889,7 @@ function createPluginChildWindow(owner, { url, options }) {
       nodeIntegration: false,
       sandbox: false,
       contextIsolation: false,
-      webSecurity: false,
-      preload: childPreload
+      webSecurity: false
     }
   })
   childWin.removeMenu()
@@ -862,6 +901,7 @@ function createPluginChildWindow(owner, { url, options }) {
     plugin: owner.plugin,
     feature: owner.feature,
     childWin,
+    childPreload: childPreload || null,
     parentContents: owner.view ? owner.view.webContents : owner.childWin?.webContents
   }
   childWindows.set(id, childState)
@@ -950,6 +990,11 @@ function handlePluginApiSync(owner, event, method, payload) {
   const safeDecrypt = safeStorage.isEncryptionAvailable() ? buf => safeStorage.decryptString(buf) : null
 
   switch (method) {
+    case '__getPreloadMeta':
+      return {
+        preload: owner.type === 'child' ? (owner.childPreload || null) : (owner.plugin.preload || null),
+        root: owner.plugin.root
+      }
     case 'setExpendHeight':
     case 'setExpandHeight': {
       const h = Number(payload)
@@ -1348,12 +1393,9 @@ function wireIPC() {
     return pinned
   })
 
-  ipcMain.handle('orbit:remove-plugin', (event, manifest) => {
-    if (!fromLauncher(event) || typeof manifest !== 'string' || BUILTIN_MANIFESTS.has(manifest)) return false
-    if (active?.plugin.manifest === manifest) closePlugin(true)
-    savePlugins(manifests.filter(m => m !== manifest))
-    return true
-  })
+  ipcMain.handle('orbit:remove-plugin', (event, manifest) => (
+    fromLauncher(event) ? removeInstalledPlugin(manifest) : false
+  ))
 
   ipcMain.handle('orbit:read-paste', event => {
     if (!fromLauncher(event)) return null
@@ -1478,21 +1520,39 @@ function wireIPC() {
       return null
     }
 
+    if (id === 'action:install-dropped') {
+      if (typeof payload !== 'string' || !payload) return null
+      const installed = installPluginPackage(payload, installedPluginsDir())
+      if (!manifests.includes(installed.manifest) && !BUILTIN_MANIFESTS.has(installed.manifest)) {
+        savePlugins([...manifests, installed.manifest])
+      } else {
+        loadPlugins()
+        rebuildCatalog()
+        notifyChange()
+      }
+      return { message: `已安装插件「${installed.plugin.name}」` }
+    }
+
     if (id === 'action:import-file') {
       dialogOpen = true
       try {
         const res = await dialog.showOpenDialog(win, {
-          title: '选择插件 plugin.json',
+          title: '安装本地插件（.upx / .zip / plugin.json）',
           properties: ['openFile'],
-          filters: [{ name: '插件清单', extensions: ['json'] }]
+          filters: [
+            { name: '插件包或清单', extensions: ['upx', 'zip', 'json'] }
+          ]
         })
         if (res.canceled) return null
-        const file = fs.realpathSync(res.filePaths[0])
-        const parsed = readPlugin(file)
-        if (!manifests.includes(file) && !BUILTIN_MANIFESTS.has(file)) {
-          savePlugins([...manifests, file])
+        const installed = installPluginPackage(res.filePaths[0], installedPluginsDir())
+        if (!manifests.includes(installed.manifest) && !BUILTIN_MANIFESTS.has(installed.manifest)) {
+          savePlugins([...manifests, installed.manifest])
+        } else {
+          loadPlugins()
+          rebuildCatalog()
+          notifyChange()
         }
-        return { message: `已导入插件「${parsed.name}」` }
+        return { message: `已安装插件「${installed.plugin.name}」` }
       } finally {
         dialogOpen = false
       }
@@ -1632,15 +1692,20 @@ function wireIPC() {
     dialogOpen = true
     try {
       const res = await dialog.showOpenDialog(win, {
-        title: '导入插件 plugin.json',
+        title: '安装本地插件（.upx / .zip / plugin.json）',
         properties: ['openFile'],
-        filters: [{ name: '插件清单', extensions: ['json'] }]
+        filters: [{ name: '插件包或清单', extensions: ['upx', 'zip', 'json'] }]
       })
       if (res.canceled) return { canceled: true }
-      const file = fs.realpathSync(res.filePaths[0])
-      const parsed = readPlugin(file)
-      if (!manifests.includes(file) && !BUILTIN_MANIFESTS.has(file)) savePlugins([...manifests, file])
-      return { name: parsed.name }
+      const installed = installPluginPackage(res.filePaths[0], installedPluginsDir())
+      if (!manifests.includes(installed.manifest) && !BUILTIN_MANIFESTS.has(installed.manifest)) {
+        savePlugins([...manifests, installed.manifest])
+      } else {
+        loadPlugins()
+        rebuildCatalog()
+        notifyChange()
+      }
+      return { name: installed.plugin.name }
     } finally {
       dialogOpen = false
     }
@@ -1664,11 +1729,9 @@ function wireIPC() {
     }
   })
 
-  ipcMain.handle('manager:remove-plugin', (event, manifest) => {
-    if (!isManagerSender(event) || typeof manifest !== 'string' || BUILTIN_MANIFESTS.has(manifest)) return false
-    savePlugins(manifests.filter(m => m !== manifest))
-    return true
-  })
+  ipcMain.handle('manager:remove-plugin', (event, manifest) => (
+    isManagerSender(event) ? removeInstalledPlugin(manifest) : false
+  ))
 
   ipcMain.handle('manager:open-plugin', (event, pluginId, featureCode) => {
     if (!isManagerSender(event)) return false

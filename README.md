@@ -11,7 +11,8 @@ Orbit 是一个基于 REA 静态分析重构、采用独立 clean-room 实现的
   - 按插件独立隔离 Electron Session，通过 `session.setPreloads([apisdk.cjs])` 先注入完整 `window.utools`，再加载插件自带的 Node `preload.js`（`nodeIntegration: false, sandbox: false, contextIsolation: false`），直接兼容本地 Node preload 插件。
   - **独立分离窗口（Detach）**：在插件内按 `Ctrl/Cmd+D`、双击顶栏或点击分离图标即可将插件分离为独立可缩放窗口（支持置顶、子输入框、重载、开发者工具），同时释放主搜索框。
   - **完整 `window.utools` API**：涵盖生命周期（`onPluginReady` / `onPluginEnter` / `onPluginOut` / `onPluginDetach` / `onMainPush`）、窗口与子输入框（`setExpendHeight` / `setSubInput*` / `createBrowserWindow` / `sendToParent`）、数据库（`db` + `db.promises` + 附件 `postAttachment`/`getAttachment` + `dbStorage` + `dbCryptoStorage`）、对话框、系统与屏幕信息、剪贴板、`redirect`、`setFeature`/`removeFeature`/`getFeatures` 及 `registerTool`。
-- **内置管理中心与实用工具**：点击顶栏右侧 Orbit 图标或搜索「插件管理 / 设置」即可打开内置管理中心，支持单个或**批量扫描目录导入本地插件**、切换主题与全局快捷键、查看所有插件指令与 AI 工具；内置「剪贴板历史」「便笺」、即时计算器、网址直达与常用系统指令。
+- **内置管理中心与插件安装**：点击顶栏右侧 Orbit 图标或搜索「插件管理 / 设置」即可打开内置管理中心，支持安装 **`.upx`（Gzip+ASAR）安装包**、**`.zip` 插件包**、单个 `plugin.json` 或**批量扫描目录导入本地插件**，也可直接将 `.upx` / `.zip` / `plugin.json` 拖入搜索框一键安装；内置「剪贴板历史」「便笺」、即时计算器、网址直达与常用系统指令。
+- **CommonJS 预加载兼容**：通过 `apisdk.cjs` 以独立 CommonJS 加载器执行插件 `preload.js` 及其相对依赖，避免 Electron 新版本受上层 `package.json` 的 `"type": "module"` 影响导致 `require is not defined`。
 
 ## 快捷键
 
