@@ -6,6 +6,7 @@ contextBridge.exposeInMainWorld('orbit', {
   openManager: section => ipcRenderer.invoke('orbit:open-manager', section),
   removePlugin: manifest => ipcRenderer.invoke('orbit:remove-plugin', manifest),
   toggleHomePin: id => ipcRenderer.invoke('orbit:toggle-home-pin', id),
+  reorderPinned: (sourceId, targetId) => ipcRenderer.invoke('orbit:reorder-pinned', { sourceId, targetId }),
   readPasteAttachment: () => ipcRenderer.invoke('orbit:read-paste'),
   resolveDroppedFiles: paths => ipcRenderer.invoke('orbit:resolve-files', paths),
   getFilePath: file => (webUtils && typeof webUtils.getPathForFile === 'function' ? webUtils.getPathForFile(file) : file?.path || ''),

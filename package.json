@@ -1,7 +1,7 @@
 {
   "name": "orbit-launcher",
   "productName": "Orbit",
-  "version": "0.8.0",
+  "version": "0.8.1",
   "private": true,
   "description": "Cross-platform desktop launcher with a local plugin host",
   "author": "farfarfun <farfarfun@users.noreply.github.com>",

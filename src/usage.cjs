@@ -166,6 +166,17 @@ class UsageStore {
     return pinned
   }
 
+  reorderPinnedIds(sourceId, targetId) {
+    if (typeof sourceId !== 'string' || typeof targetId !== 'string' || sourceId === targetId) return false
+    const from = this.data.pinnedIds.indexOf(sourceId)
+    const to = this.data.pinnedIds.indexOf(targetId)
+    if (from === -1 || to === -1) return false
+    const [moved] = this.data.pinnedIds.splice(from, 1)
+    this.data.pinnedIds.splice(to, 0, moved)
+    this._save()
+    return true
+  }
+
   getSuperPanelPins() {
     return [...this.data.superPanelPins]
   }

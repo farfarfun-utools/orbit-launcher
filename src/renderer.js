@@ -14,7 +14,7 @@ const emptyEl = $('empty')
 const toastEl = $('toast')
 const dropOverlay = $('drop-overlay')
 
-const GRID_COLS = 9
+const GRID_COLS = 8
 const SVG_ICONS = {
   search: 'data:image/svg+xml,' + encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 32 32"><rect width="32" height="32" rx="8" fill="#2563eb"/><circle cx="14.5" cy="14.5" r="5.5" fill="none" stroke="#fff" stroke-width="2.4"/><line x1="18.8" y1="18.8" x2="23.5" y2="23.5" stroke="#fff" stroke-width="2.4" stroke-linecap="round"/></svg>'),
   settings: 'data:image/svg+xml,' + encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 32 32"><rect width="32" height="32" rx="8" fill="#525866"/><circle cx="16" cy="16" r="4" fill="none" stroke="#fff" stroke-width="2.2"/><path d="M16 7v2.5M16 22.5V25M7 16h2.5M22.5 16H25M9.6 9.6l1.8 1.8M20.6 20.6l1.8 1.8M22.4 9.6l-1.8 1.8M11.4 20.6l-1.8 1.8" stroke="#fff" stroke-width="2.2" stroke-linecap="round"/></svg>'),
@@ -90,13 +90,13 @@ function showToast(message, isError = false, ms = 2400) {
 function syncHeight() {
   if (pluginOpen) return
   if (panel.hidden) {
-    window.orbit.setHeight(58)
+    window.orbit.setHeight(56)
     return
   }
   const toastH = toastEl.hidden ? 0 : toastEl.offsetHeight + 12
   const emptyH = emptyEl.hidden ? 0 : emptyEl.offsetHeight
-  const contentHeight = Math.min(600, Math.ceil(groupsEl.offsetHeight + toastH + emptyH + 8))
-  window.orbit.setHeight(58 + contentHeight)
+  const contentHeight = Math.min(600, Math.ceil(groupsEl.offsetHeight + toastH + emptyH + 6))
+  window.orbit.setHeight(56 + contentHeight)
 }
 
 function renderAttachmentChip() {
@@ -179,7 +179,9 @@ function createIconNode(item) {
   return box
 }
 
-function buildCell(item, flatIdx) {
+let draggedPinnedId = null
+
+function buildCell(item, flatIdx, groupKey = '') {
   const cell = document.createElement('div')
   cell.className = 'cell-item'
   cell.title = item.hint ? `${item.label}\n${item.hint}` : item.label
@@ -202,11 +204,36 @@ function buildCell(item, flatIdx) {
   appendHighlighted(label, item.label, item.ranges)
 
   cell.append(iconWrap, label)
-  if (item.pinned) {
-    const pin = document.createElement('span')
-    pin.className = 'pin-mark'
-    pin.textContent = '★'
-    cell.append(pin)
+
+  // uTools 8.0.2 drag-to-reorder inside Pinned home grid
+  if (groupKey === 'pinned') {
+    cell.draggable = true
+    cell.addEventListener('dragstart', e => {
+      draggedPinnedId = item.id
+      cell.classList.add('dragging')
+      e.dataTransfer.effectAllowed = 'move'
+    })
+    cell.addEventListener('dragover', e => {
+      if (!draggedPinnedId || draggedPinnedId === item.id) return
+      e.preventDefault()
+      cell.classList.add('drag-target')
+    })
+    cell.addEventListener('dragleave', () => cell.classList.remove('drag-target'))
+    cell.addEventListener('drop', async e => {
+      if (!draggedPinnedId || draggedPinnedId === item.id) return
+      e.preventDefault()
+      e.stopPropagation()
+      cell.classList.remove('drag-target')
+      const src = draggedPinnedId
+      draggedPinnedId = null
+      await window.orbit.reorderPinned(src, item.id)
+      load()
+    })
+    cell.addEventListener('dragend', () => {
+      draggedPinnedId = null
+      cell.classList.remove('dragging')
+      document.querySelectorAll('.drag-target').forEach(el => el.classList.remove('drag-target'))
+    })
   }
 
   cell.addEventListener('pointerenter', () => selectByIndex(flatIdx, false))
@@ -216,6 +243,58 @@ function buildCell(item, flatIdx) {
     window.orbit.showItemMenu(item)
   })
   return cell
+}
+
+function buildCompactPushRow(item, flatIdx) {
+  const row = document.createElement('div')
+  row.className = 'panel-list-item'
+
+  const iconWrap = document.createElement('div')
+  iconWrap.className = 'panel-list-icon'
+  iconWrap.append(createIconNode(item))
+
+  const text = document.createElement('div')
+  text.className = 'panel-list-text'
+  text.textContent = item.label || item.hint || ''
+
+  row.append(iconWrap, text)
+  const rawTags = item.mainPush?.selectData?.tags
+  if (Array.isArray(rawTags) && rawTags.length) {
+    const tags = document.createElement('div')
+    tags.className = 'panel-list-tags'
+    for (const t of rawTags.slice(0, 3)) {
+      const span = document.createElement('span')
+      if (typeof t === 'object' && t) {
+        span.textContent = t.text || ''
+        if (['error', 'warning', 'info', 'success'].includes(t.type)) {
+          span.className = `panel-list-tag-${t.type}`
+        }
+      } else {
+        span.textContent = String(t)
+      }
+      tags.append(span)
+    }
+    row.append(tags)
+  }
+
+  row.addEventListener('pointerenter', () => selectByIndex(flatIdx, false))
+  row.addEventListener('click', () => executeItem(item))
+  return row
+}
+
+function buildPushCard(item, flatIdx) {
+  const card = document.createElement('div')
+  card.className = 'panel-card-item'
+  const prev = document.createElement('div')
+  prev.className = 'panel-card-preview'
+  prev.append(createIconNode(item))
+  const cap = document.createElement('span')
+  cap.className = 'panel-card-caption'
+  cap.textContent = item.label || ''
+  card.append(prev, cap)
+  card.addEventListener('pointerenter', () => selectByIndex(flatIdx, false))
+  card.addEventListener('click', () => executeItem(item))
+  return card
 }
 
 function buildRow(item, flatIdx) {
@@ -302,11 +381,23 @@ function renderSections(sections, emptyMessage = '') {
     }
 
     const container = document.createElement('div')
-    container.className = sec.kind === 'rows' ? 'result-list-group' : 'result-group-cells'
+    container.className = sec.kind === 'rows'
+      ? 'result-list-group'
+      : sec.kind === 'push-list'
+        ? 'result-group-list'
+        : sec.kind === 'push-cards'
+          ? 'result-group-cards'
+          : 'result-group-cells'
 
     visibleItems.forEach((item, idxInSection) => {
       const flatIdx = flatItems.length
-      const el = sec.kind === 'rows' ? buildRow(item, flatIdx) : buildCell(item, flatIdx)
+      const el = sec.kind === 'rows'
+        ? buildRow(item, flatIdx)
+        : sec.kind === 'push-list'
+          ? buildCompactPushRow(item, flatIdx)
+          : sec.kind === 'push-cards'
+            ? buildPushCard(item, flatIdx)
+            : buildCell(item, flatIdx, groupKey)
       flatItems.push({ item, el, sectionIdx, idxInSection })
       container.append(el)
     })
@@ -523,12 +614,21 @@ $('search-bar').addEventListener('dblclick', event => {
 pluginInput.addEventListener('input', () => window.orbit.pluginInput(pluginInput.value))
 pluginInput.addEventListener('keydown', event => {
   if (event.isComposing) return
+  if (event.key === 'Escape' && pluginInput.value) {
+    event.preventDefault()
+    event.stopPropagation()
+    pluginInput.value = ''
+    window.orbit.pluginInput('')
+    return
+  }
   if (event.key === 'Backspace' && !pluginInput.value) {
     event.preventDefault()
     window.orbit.closePlugin()
     return
   }
-  if (['ArrowUp', 'ArrowDown', 'Enter', 'Tab', 'PageUp', 'PageDown'].includes(event.key)) {
+  const atStart = pluginInput.selectionStart === 0 && pluginInput.selectionEnd === 0
+  const atEnd = pluginInput.selectionStart === pluginInput.value.length && pluginInput.selectionEnd === pluginInput.value.length
+  if ((event.key === 'ArrowLeft' && atStart) || (event.key === 'ArrowRight' && atEnd) || ['ArrowUp', 'ArrowDown', 'Enter', 'Tab', 'PageUp', 'PageDown'].includes(event.key)) {
     event.preventDefault()
     const mods = []
     if (event.ctrlKey) mods.push('control')
@@ -618,6 +718,8 @@ window.orbit.onPlugin(info => {
     if (showDual) {
       $('pill2-plugin').textContent = info.pluginName
       $('pill2-cmd').textContent = info.label
+      const p2Right = $('pill2-right')
+      p2Right.className = info.isMatch ? 'enterFeature-match' : 'enterFeature-cmd'
       const p2Icon = $('pill2-icon')
       if (info.iconUrl) { p2Icon.src = info.iconUrl; p2Icon.hidden = false } else { p2Icon.hidden = true }
     } else {
@@ -661,10 +763,11 @@ window.orbit.onMainPushResult(push => {
   if (!Array.isArray(push.items) || !push.items.length) {
     mainPushGroups.delete(push.key)
   } else {
+    const pushKind = push.renderType === 'cards' ? 'push-cards' : push.renderType === 'cells' ? 'grid' : 'push-list'
     mainPushGroups.set(push.key, {
       key: `mp:${push.key}`,
       title: push.pluginName || '插件推送',
-      kind: 'rows',
+      kind: pushKind,
       items: push.items.map((row, idx) => ({
         id: `mp:${push.key}:${idx}`,
         type: 'mainpush',

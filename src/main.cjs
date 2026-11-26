@@ -33,8 +33,8 @@ const INIT_WIDTH = 800
 const INIT_HEIGHT = 56
 const DEFAULT_PLUGIN_HEIGHT = 600
 const MAX_LAUNCHER_HEIGHT = 656
-const LIGHT_BG = '#f4f4f4'
-const DARK_BG = '#303133'
+const LIGHT_BG = '#f5f5f7'
+const DARK_BG = '#1e1e1f'
 const MAX_CLIPBOARD_ITEMS = 80
 
 const ICON_SCHEME = 'orbit-icon'
@@ -1234,7 +1234,8 @@ async function openPlugin(plugin, feature, enterType = 'text', enterPayload = nu
       pluginId: plugin.id,
       label: cached.label,
       pluginName: cached.pluginName,
-      iconUrl: cached.iconUrl
+      iconUrl: cached.iconUrl,
+      isMatch: enterType !== 'text'
     })
     cached.view.webContents.send('orbit:plugin-enter', {
       code: feature.code,
@@ -1283,7 +1284,8 @@ async function openPlugin(plugin, feature, enterType = 'text', enterPayload = nu
     pluginId: plugin.id,
     label: state.label,
     pluginName: state.pluginName,
-    iconUrl: state.iconUrl
+    iconUrl: state.iconUrl,
+    isMatch: enterType !== 'text'
   })
 
   wc.setWindowOpenHandler(({ url }) => {
@@ -1324,7 +1326,7 @@ async function openPlugin(plugin, feature, enterType = 'text', enterPayload = nu
 function ensureSuperPanelWindow() {
   if (superPanelWin && !superPanelWin.isDestroyed()) return superPanelWin
   superPanelWin = new BrowserWindow({
-    width: 344,
+    width: 340,
     height: 240,
     resizable: false,
     frame: false,
@@ -1396,7 +1398,7 @@ async function showSuperPanel() {
 
   const cursor = screen.getCursorScreenPoint()
   const { workArea } = screen.getDisplayNearestPoint(cursor)
-  const w = 344
+  const w = 340
   const h = sp.getBounds().height || 240
   const x = Math.max(workArea.x + 8, Math.min(cursor.x - Math.round(w / 2), workArea.x + workArea.width - w - 8))
   const y = Math.max(workArea.y + 8, Math.min(cursor.y + 12, workArea.y + workArea.height - h - 8))
@@ -2745,6 +2747,7 @@ function wireIPC() {
             code: meta.code,
             query: meta.query,
             action: meta.action,
+            renderType: res?.type || 'list',
             items: items.slice(0, 6)
           })
         }
@@ -2894,6 +2897,13 @@ function wireIPC() {
     const pinned = usageStore.togglePinnedId(id)
     notifyChange()
     return pinned
+  })
+
+  ipcMain.handle('orbit:reorder-pinned', (event, { sourceId, targetId } = {}) => {
+    if (!fromLauncher(event)) return false
+    const ok = usageStore.reorderPinnedIds(sourceId, targetId)
+    if (ok) notifyChange()
+    return ok
   })
 
   ipcMain.handle('orbit:remove-plugin', (event, manifest) => (

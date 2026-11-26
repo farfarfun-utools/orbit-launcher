@@ -1,13 +1,14 @@
-/* Pixel-accurate uTools 8.0.2 light (#f4f4f4) / dark (#303133) + acrylic vibrancy geometry (800 x 56 -> 656) */
+/* Pixel-accurate uTools 8.0.2 light (#f5f5f7) / dark (#161616) + acrylic vibrancy geometry (800 x 56 -> 656) */
 :root {
-  --bg: #f4f4f4;
-  --fg: #212121;
+  --bg: #f5f5f7;
+  --fg: #000000;
   --fg-input: #2B2B2B;
   --fg-subinput: #2B2B2B;
   --fg-group: #101010;
   --fg-explain: rgba(0, 0, 0, 0.5);
-  --fg-muted: #7a7a7a;
+  --fg-muted: rgba(0, 0, 0, 0.5);
   --fg-name: #666666;
+  --fg-group-btn: rgba(0, 0, 0, 0.6);
   --border-main: #cecece;
   --border-chip: rgba(0, 0, 0, 0.25);
   --pill-bg: #dbdbdb;
@@ -15,16 +16,19 @@
   --pill-fg: rgba(0, 0, 0, 0.87);
   --pill-sub-fg: rgba(0, 0, 0, 0.7);
   --hover: rgba(0, 0, 0, 0.04);
-  --active: #d7d7d7;
-  --match: #F18325;
-  --scroll-thumb: #e2e2e2;
-  --scroll-thumb-hover: #9f9f9f;
-  --badge-bg: #333333;
+  --active: rgba(10, 10, 10, 0.12);
+  --match: #D96A00;
+  --scroll-thumb: rgba(0, 0, 0, 0.18);
+  --scroll-thumb-hover: rgba(0, 0, 0, 0.34);
+  --badge-bg: rgba(0, 0, 0, 0.8);
   --badge-fg: #ffffff;
-  --idx-bg: rgba(255, 255, 255, 0.78);
+  --idx-bg: rgba(255, 255, 255, 0.68);
   --idx-fg: #212121;
   --fallback-icon-bg: rgba(0, 0, 0, 0.06);
   --fallback-icon-fg: #555555;
+  --card-preview-bg: #eeeeee;
+  --tag-bg: rgba(0, 0, 0, 0.08);
+  --tag-fg: rgba(0, 0, 0, 0.87);
   --toast-bg: #def7de;
   --toast-fg: #285e2b;
   --error-bg: #F4DEDD;
@@ -32,31 +36,35 @@
 }
 
 :root[data-theme="dark"] {
-  --bg: #303133;
-  --fg: #e6e6e6;
-  --fg-input: #f1f2f3;
-  --fg-subinput: #dddddd;
-  --fg-group: #eeeeee;
-  --fg-explain: #bbbbbb;
-  --fg-muted: #aaaaaa;
-  --fg-name: #cccccc;
+  --bg: #1e1e1f;
+  --fg: rgba(255, 255, 255, 0.95);
+  --fg-input: rgba(255, 255, 255, 0.88);
+  --fg-subinput: rgba(255, 255, 255, 0.88);
+  --fg-group: rgba(255, 255, 255, 0.9);
+  --fg-explain: rgba(255, 255, 255, 0.65);
+  --fg-muted: rgba(255, 255, 255, 0.45);
+  --fg-name: rgba(255, 255, 255, 0.45);
+  --fg-group-btn: rgba(255, 255, 255, 0.65);
   --border-main: #515151;
-  --border-chip: #666666;
-  --pill-bg: #505050;
-  --pill-cmd-bg: #5a5a5a;
+  --border-chip: rgba(255, 255, 255, 0.3);
+  --pill-bg: #2c2c2e;
+  --pill-cmd-bg: #3a3a3c;
   --pill-fg: rgba(255, 255, 255, 0.87);
   --pill-sub-fg: rgba(255, 255, 255, 0.7);
-  --hover: rgba(255, 255, 255, 0.05);
-  --active: #575757;
-  --match: #F18325;
-  --scroll-thumb: #666666;
-  --scroll-thumb-hover: #8e8e8e;
-  --badge-bg: #eeeeee;
-  --badge-fg: #303133;
-  --idx-bg: rgba(48, 49, 51, 0.78);
+  --hover: rgba(255, 255, 255, 0.06);
+  --active: rgba(255, 255, 255, 0.13);
+  --match: #FFA726;
+  --scroll-thumb: rgba(255, 255, 255, 0.16);
+  --scroll-thumb-hover: rgba(255, 255, 255, 0.32);
+  --badge-bg: rgba(255, 255, 255, 0.9);
+  --badge-fg: #000000;
+  --idx-bg: rgba(48, 49, 51, 0.68);
   --idx-fg: #ffffff;
   --fallback-icon-bg: rgba(255, 255, 255, 0.08);
   --fallback-icon-fg: #d0d0d5;
+  --card-preview-bg: rgba(255, 255, 255, 0.2);
+  --tag-bg: rgba(255, 255, 255, 0.16);
+  --tag-fg: rgba(255, 255, 255, 0.9);
   --toast-bg: #1e3a28;
   --toast-fg: #9be8ad;
   --error-bg: #442327;
@@ -64,12 +72,12 @@
 }
 
 :root[data-acrylic="true"] {
-  --bg: rgba(244, 244, 244, 0.78);
+  --bg: rgba(245, 245, 247, 0.72);
   --border-main: rgba(0, 0, 0, 0.14);
 }
 :root[data-theme="dark"][data-acrylic="true"] {
-  --bg: rgba(48, 49, 51, 0.78);
-  --border-main: rgba(255, 255, 255, 0.14);
+  --bg: rgba(22, 22, 22, 0.72);
+  --border-main: #515151;
 }
 :root[data-acrylic="true"] html,
 :root[data-acrylic="true"] body {
@@ -85,14 +93,13 @@
 [hidden] { display: none !important; }
 
 ::selection { background: rgba(110, 159, 252, 0.5); }
-::-webkit-scrollbar { width: 8px; height: 8px; }
-::-webkit-scrollbar-track-piece { background-color: var(--bg); }
+::-webkit-scrollbar { width: 6px; height: 6px; }
+::-webkit-scrollbar-track { background: transparent; }
 ::-webkit-scrollbar-thumb {
-  background-color: var(--scroll-thumb);
+  background: var(--scroll-thumb);
   border-radius: 4px;
-  border: 2px solid var(--bg);
 }
-::-webkit-scrollbar-thumb:hover { background-color: var(--scroll-thumb-hover); }
+::-webkit-scrollbar-thumb:hover { background: var(--scroll-thumb-hover); }
 
 html, body {
   margin: 0;
@@ -111,16 +118,17 @@ html, body {
   position: relative;
   width: 100%;
   height: 100%;
+  overflow: hidden;
   border: 1px solid var(--border-main);
   background-color: var(--bg);
 }
 
-/* ===== 56px Top Search Bar ===== */
+/* ===== Exact 56px Top Search Bar ===== */
 .searchBar {
   width: 100%;
   height: 56px;
   position: relative;
-  background-color: var(--bg);
+  background-color: transparent;
   display: flex;
   align-items: center;
   padding: 0 56px 0 12px;
@@ -143,7 +151,7 @@ html, body {
   background-color: transparent;
   border: none;
   outline: 0;
-  padding: 0 8px 0 4px;
+  padding: 0 8px 0 2px;
   font-family: system-ui, "PingFang SC", "Helvetica Neue", "Microsoft Yahei", sans-serif;
   -webkit-app-region: no-drag;
 }
@@ -175,14 +183,14 @@ html, body {
   height: 32px;
   border-radius: 5px;
   padding: 0 8px;
-  margin-right: 10px;
+  margin-right: 12px;
   flex: 0 0 auto;
   -webkit-app-region: no-drag;
 }
 .dropValueFiles .filesname {
   display: flex;
   align-items: center;
-  font-size: 15px;
+  font-size: 16px;
   color: var(--fg-input);
 }
 .dropValueFiles .file-glyph { font-size: 18px; margin-right: 6px; line-height: 1; }
@@ -190,11 +198,11 @@ html, body {
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
-  max-width: 340px;
+  max-width: 350px;
 }
 .dropValueFiles .filescount {
   text-align: center;
-  padding: 0 5px;
+  padding: 0 4px;
   min-width: 22px;
   height: 22px;
   line-height: 22px;
@@ -202,11 +210,11 @@ html, body {
   background-color: var(--badge-bg);
   color: var(--badge-fg);
   font-size: 12px;
-  margin-left: 6px;
+  margin-left: 5px;
 }
 
 .dropValueImg {
-  margin-right: 10px;
+  margin-right: 12px;
   border-radius: 5px;
   width: 42px;
   height: 42px;
@@ -221,14 +229,14 @@ html, body {
 .dropValueImg > img { object-fit: contain; width: 100%; height: 100%; }
 
 .dropValueBigText {
-  margin-right: 10px;
+  margin-right: 12px;
   color: var(--fg-input);
   border: 1px dashed var(--border-chip);
   border-radius: 5px;
   height: 32px;
   line-height: 30px;
   padding: 0 10px;
-  font-size: 15px;
+  font-size: 16px;
   max-width: 360px;
   overflow: hidden;
   text-overflow: ellipsis;
@@ -237,7 +245,7 @@ html, body {
   -webkit-app-region: no-drag;
 }
 
-/* Active Plugin Pills (.enterFeature-1 and skewed dual .enterFeature-2) */
+/* Exact uTools 8.0.2 Active Plugin Pills (.enterFeature-1 and clip-path .enterFeature-2) */
 .enterFeature-1 {
   position: relative;
   font-size: 16px;
@@ -247,12 +255,12 @@ html, body {
   height: 32px;
   display: flex;
   align-items: center;
-  padding: 0 28px 0 9px;
+  padding: 0 30px 0 8px;
   flex: 0 0 auto;
   -webkit-app-region: no-drag;
 }
-.enterFeature-1 > img { width: 18px; height: 18px; margin-right: 6px; border-radius: 4px; object-fit: contain; }
-.enterFeature-1 > span { max-width: 440px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.enterFeature-1 > img { width: 18px; height: 18px; margin-right: 5px; border-radius: 4px; object-fit: contain; }
+.enterFeature-1 > span { max-width: 500px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 
 .enterFeature-2 {
   display: flex;
@@ -262,43 +270,39 @@ html, body {
 }
 .enterFeature-2 .enterFeature-plugin {
   height: 32px;
-  font-size: 15px;
+  font-size: 16px;
   color: var(--pill-fg);
   background-color: var(--pill-bg);
   display: flex;
   align-items: center;
-  padding: 0 11px 0 9px;
+  padding: 0 16px 0 8px;
   position: relative;
+  z-index: 2;
+  clip-path: polygon(0 0, 100% 0, calc(100% - 16px) 100%, 0 100%);
   border-top-left-radius: 16px;
   border-bottom-left-radius: 16px;
 }
 .enterFeature-2 .enterFeature-plugin > img { width: 18px; height: 18px; margin-right: 5px; border-radius: 4px; object-fit: contain; }
-.enterFeature-2 .enterFeature-plugin > span { max-width: 220px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.enterFeature-2 .enterFeature-plugin::after {
-  content: '';
-  display: block;
-  background-color: var(--bg);
-  height: 32px;
-  width: 2px;
-  position: absolute;
-  z-index: 2;
-  right: -1px;
-  top: 0;
-  transform: skew(-25deg);
-}
-.enterFeature-2 .enterFeature-cmd {
+.enterFeature-2 .enterFeature-plugin > span { max-width: 250px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+
+.enterFeature-2 .enterFeature-cmd,
+.enterFeature-2 .enterFeature-match {
   height: 32px;
   display: flex;
   align-items: center;
   color: var(--pill-sub-fg);
-  background-color: var(--pill-cmd-bg);
   font-size: 14px;
-  padding: 0 28px 0 10px;
+  padding: 0 30px 0 16px;
   position: relative;
+  z-index: 1;
   border-top-right-radius: 16px;
   border-bottom-right-radius: 16px;
+  margin-left: -16px;
 }
-.enterFeature-2 .enterFeature-cmd > span { max-width: 220px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.enterFeature-2 .enterFeature-cmd { background-color: var(--pill-cmd-bg); }
+.enterFeature-2 .enterFeature-match { border: 1px solid var(--pill-bg); background-color: transparent; }
+.enterFeature-2 .enterFeature-cmd > span,
+.enterFeature-2 .enterFeature-match > span { max-width: 250px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 
 .enterFeatureExit {
   position: absolute;
@@ -318,9 +322,10 @@ html, body {
   line-height: 1;
   padding: 0;
 }
-.enterFeatureExit:hover { background-color: rgba(0, 0, 0, 0.12); color: var(--fg); }
+.enterFeatureExit:hover { background-color: rgba(0, 0, 0, 0.08); color: var(--fg); }
+:root[data-theme="dark"] .enterFeatureExit:hover { background-color: rgba(0, 0, 0, 0.2); }
 
-/* Right 56x56 Logo / Active Plugin Menu */
+/* Right 56x56 Logo / Active Plugin Menu (uTools 8.0.2 scale(1.04) hover) */
 .avatar,
 .pluginEntered {
   position: absolute;
@@ -340,12 +345,10 @@ html, body {
   width: 36px;
   height: 36px;
   border-radius: 18px;
-  transition: transform 0.14s ease, box-shadow 0.14s ease, filter 0.14s ease;
+  transition: transform 180ms cubic-bezier(0.2, 0.8, 0.2, 1);
 }
 .avatar:hover > img {
-  transform: scale(0.95);
-  box-shadow: 0 0 4px 1px rgba(100, 255, 255, 0.6), 0 0 8px 2px rgba(0, 100, 255, 0.3);
-  filter: brightness(1.1);
+  transform: scale(1.04);
 }
 
 .pluginEntered {
@@ -361,8 +364,8 @@ html, body {
 .pluginEntered:hover .more-dots { color: var(--fg); }
 .pluginEntered .plugin-logo { display: inline-flex; }
 .pluginEntered .plugin-logo > img {
-  width: 34px;
-  height: 34px;
+  width: 36px;
+  height: 36px;
   border-radius: 8px;
   object-fit: contain;
 }
@@ -374,10 +377,10 @@ html, body {
   top: 56px;
   left: 0;
   width: 100%;
-  max-height: 600px;
+  max-height: calc(100% - 56px);
   overflow-x: hidden;
   overflow-y: auto;
-  background-color: var(--bg);
+  background-color: transparent;
 }
 
 .orbit-toast {
@@ -408,7 +411,7 @@ html, body {
   display: flex;
   align-items: center;
   font-size: 14px;
-  font-weight: 700;
+  font-weight: bold;
   color: var(--fg-group);
 }
 .result-group-btn {
@@ -416,14 +419,14 @@ html, body {
   align-items: center;
   cursor: pointer;
   font-size: 13px;
-  color: var(--fg-name);
+  color: var(--fg-group-btn);
   border: 0;
   background: transparent;
   padding: 2px 4px;
 }
 .result-group-btn:hover { color: var(--fg-group); }
 
-/* 48px List Rows (Calculator, URL, direct search rows) */
+/* 48px List Rows (Calculator, URL, Drop Install) */
 .result-list-group { width: 100%; }
 .item-row {
   position: relative;
@@ -434,7 +437,7 @@ html, body {
   cursor: pointer;
 }
 .item-row:hover { background-color: var(--hover); }
-.item-row.actived-item { background-color: var(--active); }
+.item-row.actived-item { background-color: var(--active) !important; }
 
 .item-row .pluginIcon {
   width: 56px;
@@ -481,13 +484,115 @@ html, body {
   font-weight: 300;
   font-size: 14px;
   line-height: 48px;
-  padding: 0 14px 0 10px;
+  padding: 0 12px 0 10px;
   color: var(--fg-name);
   white-space: nowrap;
   flex: 0 0 auto;
 }
 
-/* Exact 9-column 86x86 uTools Icon Grid */
+/* Exact uTools 8.0.2 Compact 28px mainPush List (.result-group-list) */
+.result-group-list {
+  width: 100%;
+  padding: 0 12px;
+}
+.panel-list-item {
+  height: 28px;
+  width: 100%;
+  padding: 0 8px;
+  border-radius: 5px;
+  display: flex;
+  align-items: center;
+  cursor: pointer;
+}
+.panel-list-item:hover { background-color: var(--hover); }
+.panel-list-item.actived-item { background-color: var(--active) !important; }
+.panel-list-icon {
+  width: 20px;
+  height: 20px;
+  margin-right: 6px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex: 0 0 20px;
+  overflow: hidden;
+}
+.panel-list-icon > img { width: 18px; height: 18px; object-fit: contain; border-radius: 3px; }
+.panel-list-text {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: 13px;
+}
+.panel-list-tags {
+  max-width: 50%;
+  font-size: 12px;
+  line-height: 1;
+  display: flex;
+  align-items: center;
+}
+.panel-list-tags > span {
+  margin-left: 8px;
+  background-color: var(--tag-bg);
+  color: var(--tag-fg);
+  border-radius: 2px;
+  height: 20px;
+  line-height: 20px;
+  padding: 0 6px;
+  white-space: nowrap;
+}
+.panel-list-tags .panel-list-tag-error { color: #DA2F21; background-color: #F4DEDD; }
+.panel-list-tags .panel-list-tag-warning { color: #BE7D2B; background-color: #F0ECD0; }
+.panel-list-tags .panel-list-tag-info { color: #2C5FD3; background-color: #D1E4F5; }
+.panel-list-tags .panel-list-tag-success { color: #285e2b; background-color: #def7de; }
+
+/* Exact uTools 8.0.2 mainPush Cards (.result-group-cards, 185x150) */
+.result-group-cards {
+  width: 100%;
+  display: flex;
+  padding: 0 12px;
+  overflow: hidden;
+}
+.panel-card-item {
+  width: 185px;
+  height: 150px;
+  border-radius: 5px;
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  cursor: pointer;
+  padding: 8px;
+  margin-right: 12px;
+  flex: 0 0 185px;
+}
+.panel-card-item:last-child { margin-right: 0; }
+.panel-card-item:hover { background-color: var(--hover); }
+.panel-card-item.actived-item { background-color: var(--active) !important; }
+.panel-card-preview {
+  flex: 1;
+  min-height: 0;
+  width: 100%;
+  display: flex;
+  justify-content: center;
+  align-items: center;
+  background-color: var(--card-preview-bg);
+  border-radius: 4px;
+  overflow: hidden;
+}
+.panel-card-preview > img { width: 100%; height: 100%; object-fit: contain; }
+.panel-card-caption {
+  display: block;
+  text-align: center;
+  width: 100%;
+  padding-top: 8px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: 13px;
+}
+
+/* Exact uTools 8.0.2 8-column 97x90 Icon Grid (12 + 8*97 + 12 = 800px) */
 .result-group-cells {
   width: 100%;
   display: flex;
@@ -496,8 +601,8 @@ html, body {
 }
 
 .cell-item {
-  width: 86px;
-  height: 86px;
+  width: 97px;
+  height: 90px;
   border-radius: 8px;
   display: flex;
   flex-direction: column;
@@ -506,10 +611,12 @@ html, body {
   position: relative;
 }
 .cell-item:hover { background-color: var(--hover); }
-.cell-item.actived-item { background-color: var(--active); }
+.cell-item.actived-item { background-color: var(--active) !important; }
+.cell-item.dragging { opacity: 0.45; }
+.cell-item.drag-target { outline: 1.5px dashed var(--match); }
 
 .cell-item .cell-icon-wrap {
-  height: 48px;
+  height: 52px;
   width: 100%;
   display: flex;
   align-items: center;
@@ -518,21 +625,21 @@ html, body {
   position: relative;
 }
 .cell-item .cell-icon-wrap > img {
-  width: 32px;
-  height: 32px;
+  width: 36px;
+  height: 36px;
   object-fit: contain;
-  border-radius: 6px;
+  border-radius: 7px;
 }
 .cell-item .cell-icon-wrap .glyph-box {
-  width: 32px;
-  height: 32px;
-  border-radius: 7px;
+  width: 36px;
+  height: 36px;
+  border-radius: 8px;
   background-color: var(--fallback-icon-bg);
   color: var(--fallback-icon-fg);
   display: flex;
   align-items: center;
   justify-content: center;
-  font-size: 18px;
+  font-size: 20px;
 }
 .cell-item .cell-text {
   width: 100%;
@@ -540,15 +647,15 @@ html, body {
   -webkit-box-orient: vertical;
   -webkit-line-clamp: 2;
   overflow: hidden;
+  overflow-wrap: anywhere;
   text-align: center;
   padding: 0 8px;
   line-height: 1.3;
-  font-size: 12px;
+  font-size: 13px;
   color: var(--fg);
-  word-break: break-all;
 }
 
-/* Signature uTools orange match highlight (#F18325) */
+/* Exact uTools 8.0.2 orange match highlight (#D96A00 light / #FFA726 dark) */
 .match { color: var(--match); font-weight: 500; }
 
 /* Alt/Cmd 1..9 quick-launch index overlay */
@@ -569,7 +676,7 @@ body.show-idx .idx-badge { display: flex; }
   line-height: 32px;
   text-align: center;
   border-radius: 6px;
-  font-size: 19px;
+  font-size: 20px;
   font-weight: 600;
 }
 
@@ -594,7 +701,7 @@ body.show-idx .idx-badge { display: flex; }
   inset: 4px;
   border: 2px dashed var(--match);
   border-radius: 8px;
-  background: rgba(241, 131, 37, 0.1);
+  background: rgba(217, 106, 0, 0.1);
   color: var(--fg-group);
   display: flex;
   align-items: center;

@@ -96,6 +96,12 @@ test('UsageStore persists autoDetachPlugins, detachSizes, and inputHistory', () 
     assert.deepEqual(reloaded.getAutoDetachPlugins(), ['plug1'])
     assert.deepEqual(reloaded.getDetachSize('plug1'), { width: 960, height: 680, zoom: 1.1 })
     assert.deepEqual(reloaded.getInputHistory(), ['json 格式化', '剪贴板'])
+
+    reloaded.togglePinnedId('a')
+    reloaded.togglePinnedId('b')
+    reloaded.togglePinnedId('c')
+    assert.equal(reloaded.reorderPinnedIds('c', 'a'), true)
+    assert.deepEqual(reloaded.getPinnedIds(), ['c', 'a', 'b'])
   } finally {
     fs.rmSync(tmpDir, { recursive: true, force: true })
   }

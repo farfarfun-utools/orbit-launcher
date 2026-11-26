@@ -6,177 +6,226 @@
   <title>超级面板</title>
   <style>
     :root {
-      --bg: #f4f4f4;
-      --surface: #ffffff;
-      --fg: #212121;
-      --muted: #7a7a7a;
+      --bg: rgba(245, 245, 247, 0.94);
+      --fg: #101010;
+      --muted: rgba(0, 0, 0, 0.65);
       --border: #cecece;
-      --hover: #e5e5e5;
-      --accent: #f18325;
-      --chip-bg: rgba(0, 0, 0, 0.06);
+      --hover: rgba(0, 0, 0, 0.05);
+      --selected: rgba(10, 10, 10, 0.12);
+      --match: #F18325;
+      --chip-bg: rgba(0, 0, 0, 0.05);
     }
     :root[data-theme="dark"] {
-      --bg: #303133;
-      --surface: #3a3c3f;
-      --fg: #e8e8e8;
-      --muted: #a0a0a6;
+      --bg: rgba(26, 26, 28, 0.94);
+      --fg: rgba(255, 255, 255, 0.94);
+      --muted: rgba(255, 255, 255, 0.65);
       --border: #515151;
-      --hover: #47494d;
-      --accent: #f18325;
+      --hover: rgba(255, 255, 255, 0.06);
+      --selected: rgba(255, 255, 255, 0.13);
+      --match: #FFA726;
       --chip-bg: rgba(255, 255, 255, 0.08);
     }
     * { box-sizing: border-box; }
     [hidden] { display: none !important; }
+    ::-webkit-scrollbar { width: 3px; height: 3px; }
+    ::-webkit-scrollbar-track { background: transparent; }
+    ::-webkit-scrollbar-thumb { background: rgba(128, 128, 128, 0.25); border-radius: 4px; }
     html, body {
       margin: 0;
       padding: 0;
-      width: 100%;
+      width: 340px;
       overflow: hidden;
-      background: var(--bg);
+      background: transparent;
       color: var(--fg);
       font-family: system-ui, "PingFang SC", "Helvetica Neue", "Microsoft Yahei", sans-serif;
       user-select: none;
     }
-    .sp-shell {
-      width: 100%;
-      border: 1px solid var(--border);
+    .voice-panel {
+      width: 340px;
       background: var(--bg);
+      border: 1px solid var(--border);
       display: flex;
       flex-direction: column;
+      overflow: hidden;
     }
-    .sp-header {
+    .voice-panel-header {
+      position: relative;
+      height: 56px;
       display: flex;
       align-items: center;
-      gap: 8px;
-      padding: 8px 10px;
-      border-bottom: 1px solid var(--border);
-      min-height: 38px;
       -webkit-app-region: drag;
     }
-    .sp-badge {
-      font-size: 11px;
-      font-weight: 600;
-      padding: 2px 6px;
-      border-radius: 4px;
-      background: var(--accent);
-      color: #fff;
-      flex: 0 0 auto;
+    .logo {
+      height: 56px;
+      width: 56px;
+      flex: 0 0 56px;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      cursor: pointer;
+      -webkit-app-region: no-drag;
     }
-    .sp-ctx-preview {
+    .logo > img {
+      width: 28px;
+      height: 28px;
+      border-radius: 14px;
+      transition: transform 180ms cubic-bezier(0.2, 0.8, 0.2, 1);
+    }
+    .logo:hover > img { transform: scale(1.04); }
+    .match-label {
       flex: 1;
       min-width: 0;
-      font-size: 12px;
+      height: 56px;
       color: var(--muted);
-      white-space: nowrap;
+      padding-right: 12px;
+      font-size: 14px;
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      gap: 6px;
+    }
+    .match-text {
+      flex: 1;
+      min-width: 0;
       overflow: hidden;
       text-overflow: ellipsis;
+      white-space: nowrap;
     }
-    .sp-ctx-thumb {
-      width: 24px;
-      height: 24px;
+    .ctx-thumb {
+      width: 28px;
+      height: 28px;
       border-radius: 4px;
       object-fit: cover;
       border: 1px solid var(--border);
       flex: 0 0 auto;
     }
-    .sp-gear {
-      width: 24px;
-      height: 24px;
+    .gear-btn {
+      width: 26px;
+      height: 26px;
       border: 0;
-      border-radius: 5px;
+      border-radius: 6px;
       background: transparent;
       color: var(--muted);
       cursor: pointer;
       display: grid;
       place-items: center;
       font-size: 14px;
-      flex: 0 0 auto;
+      opacity: 0.45;
+      transition: opacity 180ms ease, background 150ms ease;
       -webkit-app-region: no-drag;
     }
-    .sp-gear:hover { background: var(--hover); color: var(--fg); }
-    .sp-body {
-      padding: 8px;
-      max-height: 460px;
+    .voice-panel-header:hover .gear-btn { opacity: 1; }
+    .gear-btn:hover { background: var(--hover); color: var(--fg); }
+
+    /* Exact uTools 8.0.2 34px feature rows */
+    .feature-rows {
+      display: flex;
+      flex-direction: column;
+      max-height: 238px;
       overflow-y: auto;
     }
-    .sp-section { margin-bottom: 8px; }
-    .sp-section:last-child { margin-bottom: 0; }
-    .sp-title {
-      font-size: 11px;
-      font-weight: 600;
-      color: var(--muted);
-      padding: 2px 6px 5px;
-    }
-    .sp-grid {
-      display: grid;
-      grid-template-columns: repeat(4, 1fr);
-      gap: 4px;
-    }
-    .sp-item {
+    .feature-row {
+      height: 34px;
+      min-height: 34px;
+      display: flex;
+      align-items: center;
+      cursor: pointer;
       border: 0;
       background: transparent;
       color: var(--fg);
-      border-radius: 7px;
-      padding: 8px 4px 7px;
+      padding: 0;
+      width: 100%;
+      text-align: left;
+    }
+    .feature-row:hover { background: var(--hover); }
+    .feature-row.active { background: var(--selected) !important; }
+    .feature-icon {
+      width: 48px;
+      height: 34px;
+      flex: 0 0 48px;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      font-size: 15px;
+    }
+    .feature-icon > img { width: 20px; height: 20px; object-fit: contain; border-radius: 4px; }
+    .feature-label {
+      flex: 1;
+      min-width: 0;
+      font-size: 14px;
+      line-height: 34px;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      white-space: nowrap;
+      padding-right: 12px;
+    }
+
+    /* Exact uTools 8.0.2 4-column 85x85 pinned grid (4 * 85 = 340px) */
+    .menus-box {
+      width: 340px;
+      display: flex;
+      flex-wrap: wrap;
+      align-content: flex-start;
+      max-height: 255px;
+      overflow-y: auto;
+      border-top: 1px solid rgba(128, 128, 128, 0.12);
+    }
+    .menus-item {
+      width: 84.5px;
+      height: 85px;
+      border: 0;
+      background: transparent;
+      color: var(--fg);
+      padding: 0;
+      cursor: pointer;
       display: flex;
       flex-direction: column;
       align-items: center;
-      gap: 5px;
-      cursor: pointer;
-      text-align: center;
-      min-width: 0;
     }
-    .sp-item:hover,
-    .sp-item.active { background: var(--hover); }
-    .sp-icon {
-      width: 28px;
-      height: 28px;
-      border-radius: 7px;
-      background: var(--chip-bg);
-      display: grid;
-      place-items: center;
-      font-size: 15px;
-      overflow: hidden;
+    .menus-item:hover { background: var(--hover); }
+    .menus-item.active { background: var(--selected) !important; }
+    .menus-icon-wrap {
+      width: 100%;
+      height: 48px;
+      padding-top: 4px;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      font-size: 19px;
     }
-    .sp-icon img { width: 24px; height: 24px; object-fit: contain; border-radius: 5px; }
-    .sp-label {
-      font-size: 11.5px;
+    .menus-icon-wrap > img { width: 28px; height: 28px; object-fit: contain; border-radius: 6px; }
+    .menus-label {
+      width: 100%;
+      padding: 0 8px;
+      font-size: 12px;
       line-height: 1.25;
-      max-width: 100%;
-      overflow: hidden;
-      text-overflow: ellipsis;
+      text-align: center;
       display: -webkit-box;
       -webkit-box-orient: vertical;
       -webkit-line-clamp: 2;
+      overflow: hidden;
       word-break: break-all;
-    }
-    .sp-foot {
-      display: flex;
-      align-items: center;
-      justify-content: space-between;
-      padding: 5px 10px;
-      border-top: 1px solid var(--border);
-      font-size: 11px;
-      color: var(--muted);
     }
   </style>
 </head>
 <body>
-  <div class="sp-shell" id="shell">
-    <div class="sp-header">
-      <span class="sp-badge" id="ctx-type">超级面板</span>
-      <img class="sp-ctx-thumb" id="ctx-thumb" alt="" hidden>
-      <span class="sp-ctx-preview" id="ctx-preview">无剪贴板或上下文内容</span>
-      <button class="sp-gear" id="btn-settings" title="超级面板设置">⚙</button>
+  <div class="voice-panel" id="shell">
+    <div class="voice-panel-header">
+      <div class="logo" id="btn-logo" title="打开 Orbit">
+        <img src="../assets/orbit.png" alt="Orbit">
+      </div>
+      <div class="match-label">
+        <img class="ctx-thumb" id="ctx-thumb" alt="" hidden>
+        <span class="match-text" id="ctx-preview">超级面板</span>
+        <button class="gear-btn" id="btn-settings" title="超级面板设置">⚙</button>
+      </div>
     </div>
-    <div class="sp-body" id="body"></div>
-    <div class="sp-foot">
-      <span id="ctx-window">Orbit 超级面板</span>
-      <span>Esc 关闭</span>
-    </div>
+    <div class="feature-rows" id="rows"></div>
+    <div class="menus-box" id="menus"></div>
   </div>
   <script>
-    const bodyEl = document.getElementById('body')
+    const rowsEl = document.getElementById('rows')
+    const menusEl = document.getElementById('menus')
     const shellEl = document.getElementById('shell')
     let flatButtons = []
     let selected = 0
@@ -193,115 +242,134 @@
       flatButtons[selected]?.scrollIntoView({ block: 'nearest' })
     }
 
-    function makeIcon(item) {
-      const wrap = document.createElement('div')
-      wrap.className = 'sp-icon'
-      if (item.iconUrl) {
+    const SP_SVG_ICONS = {
+      '◇': 'data:image/svg+xml,' + encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 32 32"><rect width="32" height="32" rx="8" fill="#7c3aed"/><polygon points="16,7.5 24,16 16,24.5 8,16" fill="none" stroke="#fff" stroke-width="2.2"/></svg>'),
+      '⌕': 'data:image/svg+xml,' + encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 32 32"><rect width="32" height="32" rx="8" fill="#2563eb"/><circle cx="14.5" cy="14.5" r="5.5" fill="none" stroke="#fff" stroke-width="2.4"/><line x1="18.8" y1="18.8" x2="23.5" y2="23.5" stroke="#fff" stroke-width="2.4" stroke-linecap="round"/></svg>'),
+      '⚡': 'data:image/svg+xml,' + encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 32 32"><rect width="32" height="32" rx="8" fill="#f59e0b"/><path d="M17.5 7L10 17h6l-1.5 8L22 15h-6l1.5-8z" fill="#fff"/></svg>'),
+      '▤': 'data:image/svg+xml,' + encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 32 32"><rect width="32" height="32" rx="8" fill="#0d9488"/><rect x="9" y="9" width="14" height="16" rx="2" fill="none" stroke="#fff" stroke-width="2"/><rect x="12.5" y="6.5" width="7" height="4" rx="1.2" fill="#fff"/></svg>'),
+      '🧹': 'data:image/svg+xml,' + encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 32 32"><rect width="32" height="32" rx="8" fill="#ef4444"/><path d="M10 12h12M12 12l1 11h6l1-11M14 9h4" fill="none" stroke="#fff" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"/></svg>'),
+      '✂': 'data:image/svg+xml,' + encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 32 32"><rect width="32" height="32" rx="8" fill="#0ea5e9"/><path d="M10 13V10h3M19 10h3v3M22 19v3h-3M13 22h-3v-3" fill="none" stroke="#fff" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/><circle cx="16" cy="16" r="2.5" fill="#fff"/></svg>'),
+      '🎨': 'data:image/svg+xml,' + encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 32 32"><rect width="32" height="32" rx="8" fill="#ec4899"/><path d="M21 11l-7.5 7.5-3.5 1 1-3.5L18.5 8.5a1.8 1.8 0 0 1 2.5 2.5z" fill="#fff"/></svg>'),
+      '📌': 'data:image/svg+xml,' + encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 32 32"><rect width="32" height="32" rx="8" fill="#10b981"/><path d="M9 12.5A1.5 1.5 0 0 1 10.5 11h4l2 2h5a1.5 1.5 0 0 1 1.5 1.5v6A1.5 1.5 0 0 1 21.5 22h-11A1.5 1.5 0 0 1 9 20.5z" fill="#fff"/></svg>'),
+      '📁': 'data:image/svg+xml,' + encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 32 32"><rect width="32" height="32" rx="8" fill="#d97706"/><path d="M7.5 11.5a1.5 1.5 0 0 1 1.5-1.5h5l2 2h7a1.5 1.5 0 0 1 1.5 1.5v8a1.5 1.5 0 0 1-1.5 1.5H9a1.5 1.5 0 0 1-1.5-1.5z" fill="#fff"/></svg>'),
+      '↗': 'data:image/svg+xml,' + encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 32 32"><rect width="32" height="32" rx="8" fill="#0ea5e9"/><path d="M11 21L21 11M13.5 11H21v7.5" fill="none" stroke="#fff" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/></svg>'),
+      '=': 'data:image/svg+xml,' + encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 32 32"><rect width="32" height="32" rx="8" fill="#f18325"/><path d="M10 13.5h12M10 18.5h12" stroke="#fff" stroke-width="2.6" stroke-linecap="round"/></svg>'),
+      '⚙': 'data:image/svg+xml,' + encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 32 32"><rect width="32" height="32" rx="8" fill="#525866"/><circle cx="16" cy="16" r="4" fill="none" stroke="#fff" stroke-width="2.2"/><path d="M16 7v2.5M16 22.5V25M7 16h2.5M22.5 16H25" stroke="#fff" stroke-width="2.2" stroke-linecap="round"/></svg>'),
+      '🔒': 'data:image/svg+xml,' + encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 32 32"><rect width="32" height="32" rx="8" fill="#dc2626"/><rect x="10" y="14.5" width="12" height="9" rx="2" fill="#fff"/><path d="M12.5 14.5V12a3.5 3.5 0 0 1 7 0v2.5" fill="none" stroke="#fff" stroke-width="2.2"/></svg>'),
+      '🌐': 'data:image/svg+xml,' + encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 32 32"><rect width="32" height="32" rx="8" fill="#0284c7"/><circle cx="16" cy="16" r="7.5" fill="none" stroke="#fff" stroke-width="1.9"/><line x1="8.5" y1="16" x2="23.5" y2="16" stroke="#fff" stroke-width="1.7"/></svg>')
+    }
+
+    function appendIcon(container, item) {
+      const src = item.iconUrl || SP_SVG_ICONS[item.glyph || '◇']
+      if (src) {
         const img = document.createElement('img')
-        img.src = item.iconUrl
+        img.src = src
         img.alt = ''
-        img.onerror = () => { wrap.textContent = item.glyph || '◇' }
-        wrap.append(img)
+        img.onerror = () => { container.textContent = item.glyph || '◇' }
+        container.append(img)
       } else {
-        wrap.textContent = item.glyph || '◇'
+        container.textContent = item.glyph || '◇'
       }
-      return wrap
     }
 
     function render(data) {
       setTheme(Boolean(data.dark))
       const ctx = data.context || {}
-      const badgeEl = document.getElementById('ctx-type')
       const thumbEl = document.getElementById('ctx-thumb')
       const previewEl = document.getElementById('ctx-preview')
-      const winEl = document.getElementById('ctx-window')
 
       thumbEl.hidden = true
       if (ctx.type === 'img' && ctx.data) {
-        badgeEl.textContent = '图片'
         thumbEl.src = ctx.data
         thumbEl.hidden = false
-        previewEl.textContent = '剪贴板图片'
+        previewEl.textContent = '图片'
       } else if (ctx.type === 'files' && ctx.data?.length) {
-        badgeEl.textContent = `文件 (${ctx.data.length})`
-        previewEl.textContent = ctx.data[0].name || ctx.data[0].path
+        previewEl.textContent = ctx.data.length > 1
+          ? `${ctx.data[0].name} 等 ${ctx.data.length} 个文件`
+          : ctx.data[0].name
       } else if (ctx.type === 'text' && ctx.data) {
-        badgeEl.textContent = '文本'
-        previewEl.textContent = ctx.data.replace(/\s+/g, ' ').slice(0, 60)
+        previewEl.textContent = ctx.data.replace(/\s+/g, ' ').slice(0, 36)
       } else if (ctx.folderPath) {
-        badgeEl.textContent = '文件夹'
         previewEl.textContent = ctx.folderPath
+      } else if (ctx.activeWindow?.app) {
+        previewEl.textContent = ctx.activeWindow.app
       } else {
-        badgeEl.textContent = '超级面板'
-        previewEl.textContent = '快捷指令与固定插件'
+        previewEl.textContent = '超级面板'
       }
 
-      const metaParts = []
-      if (ctx.activeWindow?.app) metaParts.push(ctx.activeWindow.app)
-      else if (ctx.activeWindow?.title) metaParts.push(ctx.activeWindow.title.slice(0, 26))
-      if (ctx.browserUrl) metaParts.push(ctx.browserUrl.replace(/^https?:\/\//, '').slice(0, 28))
-      winEl.textContent = metaParts.join(' · ') || 'Orbit 超级面板'
-
-      bodyEl.replaceChildren()
+      rowsEl.replaceChildren()
+      menusEl.replaceChildren()
       flatButtons = []
       selected = 0
 
+      const rowItems = []
+      const gridItems = []
       for (const sec of (data.sections || [])) {
         if (!sec.items?.length) continue
-        const sectionEl = document.createElement('div')
-        sectionEl.className = 'sp-section'
-        const titleEl = document.createElement('div')
-        titleEl.className = 'sp-title'
-        titleEl.textContent = sec.title
-        const gridEl = document.createElement('div')
-        gridEl.className = 'sp-grid'
-
-        for (const item of sec.items) {
-          const btn = document.createElement('button')
-          btn.type = 'button'
-          btn.className = 'sp-item'
-          btn.title = item.hint ? `${item.label}\n${item.hint}` : item.label
-          btn.append(makeIcon(item))
-          const lbl = document.createElement('span')
-          lbl.className = 'sp-label'
-          lbl.textContent = item.label
-          btn.append(lbl)
-          const idx = flatButtons.length
-          btn.addEventListener('pointerenter', () => updateActive(idx))
-          btn.addEventListener('click', () => window.superPanel.execute(item))
-          flatButtons.push(btn)
-          gridEl.append(btn)
+        if (sec.title === '已固定到超级面板' || sec.title === '常用快捷功能') {
+          gridItems.push(...sec.items)
+        } else {
+          rowItems.push(...sec.items)
         }
+      }
 
-        sectionEl.append(titleEl, gridEl)
-        bodyEl.append(sectionEl)
+      rowsEl.hidden = !rowItems.length
+      for (const item of rowItems) {
+        const btn = document.createElement('button')
+        btn.type = 'button'
+        btn.className = 'feature-row'
+        btn.title = item.hint ? `${item.label}\n${item.hint}` : item.label
+        const icon = document.createElement('div')
+        icon.className = 'feature-icon'
+        appendIcon(icon, item)
+        const lbl = document.createElement('div')
+        lbl.className = 'feature-label'
+        lbl.textContent = item.label
+        btn.append(icon, lbl)
+        const idx = flatButtons.length
+        btn.addEventListener('pointerenter', () => updateActive(idx))
+        btn.addEventListener('click', () => window.superPanel.execute(item))
+        flatButtons.push(btn)
+        rowsEl.append(btn)
+      }
+
+      menusEl.hidden = !gridItems.length
+      for (const item of gridItems) {
+        const btn = document.createElement('button')
+        btn.type = 'button'
+        btn.className = 'menus-item'
+        btn.title = item.hint ? `${item.label}\n${item.hint}` : item.label
+        const icon = document.createElement('div')
+        icon.className = 'menus-icon-wrap'
+        appendIcon(icon, item)
+        const lbl = document.createElement('div')
+        lbl.className = 'menus-label'
+        lbl.textContent = item.label
+        btn.append(icon, lbl)
+        const idx = flatButtons.length
+        btn.addEventListener('pointerenter', () => updateActive(idx))
+        btn.addEventListener('click', () => window.superPanel.execute(item))
+        flatButtons.push(btn)
+        menusEl.append(btn)
       }
 
       if (flatButtons.length) updateActive(0)
       requestAnimationFrame(() => {
-        const h = Math.min(540, Math.max(140, Math.ceil(shellEl.offsetHeight)))
+        const h = Math.min(540, Math.max(120, Math.ceil(shellEl.offsetHeight)))
         window.superPanel.resize(h)
       })
     }
 
-    document.getElementById('btn-settings').addEventListener('click', () => {
-      window.superPanel.openSettings()
-    })
+    document.getElementById('btn-settings').addEventListener('click', () => window.superPanel.openSettings())
+    document.getElementById('btn-logo').addEventListener('click', () => window.superPanel.execute({ kind: 'open-launcher', payload: '' }))
 
     document.addEventListener('keydown', e => {
-      if (e.key === 'Escape') {
-        window.superPanel.hide()
-      } else if (e.key === 'ArrowRight') {
-        e.preventDefault(); updateActive(selected + 1)
-      } else if (e.key === 'ArrowLeft') {
-        e.preventDefault(); updateActive(selected - 1)
-      } else if (e.key === 'ArrowDown') {
-        e.preventDefault(); updateActive(selected + 4)
-      } else if (e.key === 'ArrowUp') {
-        e.preventDefault(); updateActive(selected - 4)
-      } else if (e.key === 'Enter') {
-        e.preventDefault(); flatButtons[selected]?.click()
-      }
+      if (e.key === 'Escape') window.superPanel.hide()
+      else if (e.key === 'ArrowRight') { e.preventDefault(); updateActive(selected + 1) }
+      else if (e.key === 'ArrowLeft') { e.preventDefault(); updateActive(selected - 1) }
+      else if (e.key === 'ArrowDown') { e.preventDefault(); updateActive(selected + (selected >= rowsEl.childElementCount ? 4 : 1)) }
+      else if (e.key === 'ArrowUp') { e.preventDefault(); updateActive(selected - (selected >= rowsEl.childElementCount + 4 ? 4 : 1)) }
+      else if (e.key === 'Enter') { e.preventDefault(); flatButtons[selected]?.click() }
     })
 
     window.superPanel.onShow(render)
