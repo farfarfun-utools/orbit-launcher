@@ -5,62 +5,101 @@
   <title>剪贴板历史</title>
   <style>
     :root {
-      --bg: #f4f4f4;
-      --surface: #ffffff;
-      --fg: #222;
-      --muted: #767676;
+      --bg: #ffffff;
+      --bar-bg: #f5f5f7;
+      --fg: #1d1d1f;
+      --muted: #737373;
       --border: rgba(0, 0, 0, 0.08);
-      --selected: #e4ebf9;
-      --accent: #2563eb;
-      --danger: #dc2626;
+      --hover: rgba(0, 0, 0, 0.04);
+      --selected: rgba(18, 118, 197, 0.11);
+      --accent: #1276C5;
+      --danger: #e53935;
+      --danger-soft: rgba(229, 57, 53, 0.10);
+      --chip-bg: rgba(0, 0, 0, 0.06);
     }
     :root[data-theme="dark"] {
-      --bg: #303133;
-      --surface: #393b3e;
-      --fg: #efefef;
-      --muted: #9c9da5;
-      --border: rgba(255, 255, 255, 0.09);
-      --selected: #3f4859;
-      --accent: #60a5fa;
-      --danger: #f87171;
+      --bg: #1e1e1f;
+      --bar-bg: #252527;
+      --fg: rgba(255, 255, 255, 0.92);
+      --muted: rgba(255, 255, 255, 0.52);
+      --border: rgba(255, 255, 255, 0.10);
+      --hover: rgba(255, 255, 255, 0.05);
+      --selected: rgba(144, 202, 249, 0.15);
+      --accent: #90caf9;
+      --danger: #ef5350;
+      --danger-soft: rgba(239, 83, 80, 0.16);
+      --chip-bg: rgba(255, 255, 255, 0.10);
     }
     * { box-sizing: border-box; }
+    ::-webkit-scrollbar { width: 5px; }
+    ::-webkit-scrollbar-thumb { background: rgba(128, 128, 128, 0.25); border-radius: 4px; }
     html, body {
-      margin: 0; width: 100%; height: 100%; overflow: hidden;
-      background: var(--bg); color: var(--fg);
-      font-family: system-ui, "PingFang SC", "Helvetica Neue", "Microsoft YaHei", sans-serif;
-      font-size: 14px; display: flex; flex-direction: column;
+      margin: 0;
+      width: 100%;
+      height: 100%;
+      overflow: hidden;
+      background: var(--bg);
+      color: var(--fg);
+      font-family: system-ui, -apple-system, "PingFang SC", "Helvetica Neue", "Microsoft Yahei", sans-serif;
+      font-size: 13.5px;
+      -webkit-font-smoothing: antialiased;
+      display: flex;
+      flex-direction: column;
+      user-select: none;
     }
     .toolbar {
-      display: flex; align-items: center; justify-content: space-between;
-      padding: 10px 16px; border-bottom: 1px solid var(--border);
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      height: 40px;
+      padding: 0 14px;
+      background: var(--bar-bg);
+      border-top: 1px solid var(--border);
+      border-bottom: 1px solid var(--border);
     }
-    .status { font-size: 13px; color: var(--muted); }
-    .actions { display: flex; gap: 8px; }
+    .status { font-size: 12.5px; color: var(--muted); }
+    .actions { display: flex; gap: 6px; }
     button {
-      border: 1px solid var(--border); background: var(--surface); color: var(--fg);
-      border-radius: 6px; padding: 5px 10px; font-size: 12px; cursor: pointer;
+      height: 25px;
+      padding: 0 10px;
+      border: 0;
+      border-radius: 13px;
+      background: var(--chip-bg);
+      color: var(--fg);
+      font-size: 12px;
+      font-family: inherit;
+      cursor: pointer;
     }
-    button:hover { border-color: var(--accent); color: var(--accent); }
-    button.danger:hover { border-color: var(--danger); color: var(--danger); }
-    .list { flex: 1; overflow-y: auto; padding: 8px 12px; }
+    button:hover { background: var(--selected); color: var(--accent); }
+    button.danger { background: var(--danger-soft); color: var(--danger); }
+    button.danger:hover { background: var(--danger); color: #ffffff; }
+    .list { flex: 1; overflow-y: auto; padding: 6px 8px; }
     .item {
-      display: flex; align-items: center; gap: 10px; padding: 10px 12px;
-      border-radius: 8px; background: var(--surface); border: 1px solid var(--border);
-      margin-bottom: 6px; cursor: pointer;
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      padding: 9px 12px;
+      border-radius: 8px;
+      margin-bottom: 2px;
+      cursor: pointer;
+      transition: background-color 80ms ease;
     }
-    .item.selected { background: var(--selected); border-color: var(--accent); }
+    .item:hover { background: var(--hover); }
+    .item.selected { background: var(--selected); }
     .body { flex: 1; min-width: 0; }
-    .text { font-size: 14px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-    .meta { font-size: 11px; color: var(--muted); margin-top: 3px; }
-    .empty { text-align: center; padding: 48px 0; color: var(--muted); }
+    .text { font-size: 13.5px; line-height: 20px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+    .meta { font-size: 11.5px; color: var(--muted); margin-top: 2px; display: flex; align-items: center; gap: 6px; }
+    .pin-tag { color: var(--accent); font-weight: 500; }
+    .row-acts { display: flex; gap: 5px; opacity: 0; transition: opacity 100ms ease; }
+    .item:hover .row-acts, .item.selected .row-acts { opacity: 1; }
+    .empty { text-align: center; padding: 60px 0; color: var(--muted); font-size: 13px; }
   </style>
 </head>
 <body>
   <div class="toolbar">
     <span id="status" class="status">正在加载…</span>
     <div class="actions">
-      <button id="toggle-btn">停止记录</button>
+      <button id="toggle-btn">暂停记录</button>
       <button id="clear-btn" class="danger">清空未置顶</button>
     </div>
   </div>
@@ -100,9 +139,17 @@
         const meta = document.createElement('div')
         meta.className = 'meta'
         const lines = item.text.split(/\r?\n/).length
-        meta.textContent = `${item.pinned ? '已置顶 · ' : ''}${relTime(item.copiedAt)} · ${lines > 1 ? `${lines} 行 · ` : ''}${item.text.length} 字符`
+        if (item.pinned) {
+          const pt = document.createElement('span')
+          pt.className = 'pin-tag'
+          pt.textContent = '已置顶'
+          meta.append(pt)
+        }
+        meta.append(document.createTextNode(`${relTime(item.copiedAt)} · ${lines > 1 ? `${lines} 行 · ` : ''}${item.text.length} 字符`))
         body.append(t, meta)
 
+        const acts = document.createElement('div')
+        acts.className = 'row-acts'
         const pin = document.createElement('button')
         pin.textContent = item.pinned ? '取消置顶' : '置顶'
         pin.onclick = async e => { e.stopPropagation(); await window.orbitClipboard.pin(item.id); await load() }
@@ -110,8 +157,9 @@
         del.className = 'danger'
         del.textContent = '删除'
         del.onclick = async e => { e.stopPropagation(); await window.orbitClipboard.remove(item.id); await load() }
+        acts.append(pin, del)
 
-        row.append(body, pin, del)
+        row.append(body, acts)
         row.onmouseenter = () => { selected = idx; renderSelection() }
         row.onclick = () => window.orbitClipboard.copy(item.text)
         return row

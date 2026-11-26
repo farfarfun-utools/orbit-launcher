@@ -73,33 +73,39 @@
 
 :root[data-acrylic="true"] {
   --bg: rgba(245, 245, 247, 0.72);
-  --border-main: rgba(0, 0, 0, 0.14);
+  --border-main: transparent;
 }
 :root[data-theme="dark"][data-acrylic="true"] {
   --bg: rgba(22, 22, 22, 0.72);
-  --border-main: #515151;
+  --border-main: transparent;
 }
 :root[data-acrylic="true"] html,
 :root[data-acrylic="true"] body {
   background-color: transparent;
 }
 :root[data-acrylic="true"] .main {
-  backdrop-filter: blur(22px) saturate(160%);
-  border-radius: 10px;
+  border: 0;
+  box-shadow: inset 0 0 0 0.5px rgba(0, 0, 0, 0.08);
   overflow: hidden;
+}
+:root[data-theme="dark"][data-acrylic="true"] .main {
+  border: 0;
+  box-shadow: inset 0 0 0 0.5px rgba(255, 255, 255, 0.14);
 }
 
 *, *::before, *::after { box-sizing: border-box; }
 [hidden] { display: none !important; }
 
 ::selection { background: rgba(110, 159, 252, 0.5); }
-::-webkit-scrollbar { width: 6px; height: 6px; }
+::-webkit-scrollbar { width: 5px; height: 5px; }
 ::-webkit-scrollbar-track { background: transparent; }
 ::-webkit-scrollbar-thumb {
-  background: var(--scroll-thumb);
+  background: rgba(0, 0, 0, 0.13);
   border-radius: 4px;
 }
-::-webkit-scrollbar-thumb:hover { background: var(--scroll-thumb-hover); }
+::-webkit-scrollbar-thumb:hover { background: rgba(0, 0, 0, 0.28); }
+:root[data-theme="dark"] ::-webkit-scrollbar-thumb { background: rgba(255, 255, 255, 0.16); }
+:root[data-theme="dark"] ::-webkit-scrollbar-thumb:hover { background: rgba(255, 255, 255, 0.32); }
 
 html, body {
   margin: 0;
@@ -109,7 +115,8 @@ html, body {
   overflow: hidden;
   background-color: var(--bg);
   color: var(--fg);
-  font-family: system-ui, "PingFang SC", "Helvetica Neue", "Microsoft Yahei", sans-serif;
+  font-family: system-ui, -apple-system, BlinkMacSystemFont, "PingFang SC", "Helvetica Neue", "Microsoft Yahei", sans-serif;
+  -webkit-font-smoothing: antialiased;
   word-break: break-all;
   user-select: none;
 }
@@ -592,16 +599,16 @@ html, body {
   font-size: 13px;
 }
 
-/* Exact uTools 8.0.2 8-column 97x90 Icon Grid (12 + 8*97 + 12 = 800px) */
+/* Exact uTools 8.0.2 8-column 97x90 Icon Grid (fits 800px cleanly even with 1px hairline border) */
 .result-group-cells {
   width: 100%;
-  display: flex;
-  flex-wrap: wrap;
-  padding-left: 12px;
+  display: grid;
+  grid-template-columns: repeat(8, 1fr);
+  padding: 0 12px;
 }
 
 .cell-item {
-  width: 97px;
+  width: 100%;
   height: 90px;
   border-radius: 8px;
   display: flex;
@@ -609,6 +616,7 @@ html, body {
   justify-content: flex-start;
   cursor: pointer;
   position: relative;
+  transition: background-color 80ms ease;
 }
 .cell-item:hover { background-color: var(--hover); }
 .cell-item.actived-item { background-color: var(--active) !important; }
@@ -628,7 +636,6 @@ html, body {
   width: 36px;
   height: 36px;
   object-fit: contain;
-  border-radius: 7px;
 }
 .cell-item .cell-icon-wrap .glyph-box {
   width: 36px;

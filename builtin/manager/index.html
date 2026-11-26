@@ -4,220 +4,842 @@
   <meta charset="utf-8">
   <title>管理中心</title>
   <style>
+    /* Pixel-accurate uTools 8.0.2 Management Center (dist/plugins/ffffffff) */
     :root {
-      --bg: #f4f4f4;
+      --bg: #f5f5f7;
+      --sidebar-bg: #ffffff;
       --surface: #ffffff;
-      --sidebar: #ececec;
-      --fg: #222222;
-      --muted: #767676;
-      --border: rgba(0, 0, 0, 0.08);
-      --accent: #2563eb;
-      --accent-soft: rgba(37, 99, 235, 0.12);
-      --ok: #16a34a;
-      --ok-soft: rgba(22, 163, 74, 0.12);
+      --surface-subtle: #f7f8fa;
+      --fg: #1d1d1f;
+      --fg-secondary: #515151;
+      --muted: #737373;
+      --border: rgba(0, 0, 0, 0.10);
+      --border-strong: rgba(0, 0, 0, 0.18);
+      --hover: rgba(0, 0, 0, 0.04);
+      --selected: rgba(10, 10, 10, 0.10);
+      --primary: #1276C5;
+      --primary-hover: #0f64a8;
+      --primary-soft: rgba(18, 118, 197, 0.10);
+      --ok: #2e7d32;
+      --ok-dot: #4caf50;
+      --ok-soft: rgba(76, 175, 80, 0.14);
       --warn: #d97706;
-      --warn-soft: rgba(217, 119, 6, 0.14);
-      --danger: #dc2626;
+      --warn-soft: rgba(245, 158, 11, 0.14);
+      --danger: #e53935;
+      --danger-soft: rgba(229, 57, 53, 0.10);
+      --chip-bg: rgba(0, 0, 0, 0.06);
+      --chip-hover: rgba(0, 0, 0, 0.11);
+      --switch-off: rgba(0, 0, 0, 0.22);
+      --scroll-thumb: rgba(0, 0, 0, 0.14);
     }
     :root[data-theme="dark"] {
-      --bg: #303133;
-      --surface: #393b3e;
-      --sidebar: #28292b;
-      --fg: #efefef;
-      --muted: #9c9da5;
-      --border: rgba(255, 255, 255, 0.09);
-      --accent: #60a5fa;
-      --accent-soft: rgba(96, 165, 250, 0.16);
-      --ok: #4ade80;
-      --ok-soft: rgba(74, 222, 128, 0.15);
-      --warn: #fbbf24;
-      --warn-soft: rgba(251, 191, 36, 0.16);
-      --danger: #f87171;
+      --bg: #1c1c1e;
+      --sidebar-bg: #1e1e20;
+      --surface: rgba(40, 40, 42, 0.94);
+      --surface-subtle: rgba(255, 255, 255, 0.05);
+      --fg: rgba(255, 255, 255, 0.92);
+      --fg-secondary: rgba(255, 255, 255, 0.72);
+      --muted: rgba(255, 255, 255, 0.52);
+      --border: rgba(255, 255, 255, 0.12);
+      --border-strong: rgba(255, 255, 255, 0.22);
+      --hover: rgba(255, 255, 255, 0.06);
+      --selected: rgba(255, 255, 255, 0.13);
+      --primary: #90caf9;
+      --primary-hover: #a6d5fa;
+      --primary-soft: rgba(144, 202, 249, 0.14);
+      --ok: #66bb6a;
+      --ok-dot: #4caf50;
+      --ok-soft: rgba(102, 187, 106, 0.16);
+      --warn: #ffb74d;
+      --warn-soft: rgba(255, 183, 77, 0.16);
+      --danger: #ef5350;
+      --danger-soft: rgba(239, 83, 80, 0.16);
+      --chip-bg: rgba(255, 255, 255, 0.10);
+      --chip-hover: rgba(255, 255, 255, 0.17);
+      --switch-off: rgba(255, 255, 255, 0.24);
+      --scroll-thumb: rgba(255, 255, 255, 0.18);
     }
-    * { box-sizing: border-box; }
+
+    *, *::before, *::after { box-sizing: border-box; }
     [hidden] { display: none !important; }
+    ::-webkit-scrollbar { width: 5px; height: 5px; }
+    ::-webkit-scrollbar-track { background: transparent; }
+    ::-webkit-scrollbar-thumb { background: var(--scroll-thumb); border-radius: 4px; }
+
     html, body {
-      margin: 0; width: 100%; height: 100%; overflow: hidden;
-      background: var(--bg); color: var(--fg);
-      font-family: system-ui, "PingFang SC", "Helvetica Neue", "Microsoft YaHei", sans-serif;
+      margin: 0;
+      width: 100%;
+      height: 100%;
+      overflow: hidden;
+      background: var(--bg);
+      color: var(--fg);
+      font-family: system-ui, -apple-system, BlinkMacSystemFont, "PingFang SC", "Helvetica Neue", "Microsoft Yahei", sans-serif;
       font-size: 13.5px;
+      -webkit-font-smoothing: antialiased;
+      user-select: none;
     }
-    .layout { display: flex; width: 100%; height: 100%; }
-    aside {
-      width: 172px; flex: 0 0 172px; background: var(--sidebar);
-      border-right: 1px solid var(--border); padding: 12px 10px;
-      display: flex; flex-direction: column; gap: 3px;
+
+    /* ===== Exact uTools 8.0.2 .settings-body + 200px .settings-menus ===== */
+    .settings-body {
+      display: flex;
+      width: 100%;
+      height: 100%;
+      border-top: 1px solid var(--border);
     }
+
+    aside.settings-menus {
+      width: 200px;
+      flex: 0 0 200px;
+      height: 100%;
+      background: var(--sidebar-bg);
+      border-right: 1px solid var(--border);
+      display: flex;
+      flex-direction: column;
+    }
+    .menus-scroll {
+      flex: 1;
+      min-height: 0;
+      overflow-x: hidden;
+      overflow-y: auto;
+      padding: 8px 8px 10px;
+    }
+    .settings-menus-header {
+      font-size: 11.5px;
+      font-weight: 500;
+      color: var(--muted);
+      padding: 10px 10px 4px;
+      letter-spacing: 0.02em;
+    }
+    .settings-menus-header:first-child { padding-top: 4px; }
+
     .nav-btn {
-      width: 100%; text-align: left; border: 0; border-radius: 7px;
-      padding: 8px 11px; background: transparent; color: var(--fg);
-      font-size: 13.5px; cursor: pointer; display: flex; align-items: center; justify-content: space-between;
+      width: 100%;
+      border: 0;
+      background: transparent;
+      color: var(--fg);
+      border-radius: 5px;
+      padding: 7px 8px 7px 10px;
+      margin-bottom: 1px;
+      font-size: 13.5px;
+      cursor: pointer;
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      text-align: left;
+      transition: background-color 100ms ease;
     }
-    .nav-btn:hover { background: var(--border); }
-    .nav-btn.active { background: var(--accent-soft); color: var(--accent); font-weight: 600; }
+    .nav-btn:hover { background: var(--hover); }
+    .nav-btn.active { background: var(--selected); font-weight: 500; }
+    .nav-icon {
+      width: 18px;
+      height: 18px;
+      flex: 0 0 18px;
+      color: var(--fg-secondary);
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+    }
+    .nav-btn.active .nav-icon { color: var(--primary); }
+    .nav-label { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
     .nav-count {
-      font-size: 11px; padding: 1px 6px; border-radius: 99px;
-      background: var(--border); color: var(--muted); font-weight: 500;
+      font-size: 11.5px;
+      color: var(--muted);
+      font-variant-numeric: tabular-nums;
+      padding-left: 4px;
     }
-    .nav-btn.active .nav-count { background: var(--accent-soft); color: var(--accent); }
-    .version-foot { margin-top: auto; padding: 8px 10px; font-size: 11.5px; color: var(--muted); white-space: pre-line; line-height: 1.5; }
-    main { flex: 1; min-width: 0; overflow-y: auto; padding: 16px 20px; }
-    .header { display: flex; align-items: center; justify-content: space-between; gap: 10px; margin-bottom: 12px; flex-wrap: wrap; }
-    h2 { margin: 0; font-size: 17px; }
-    .btn-group { display: flex; gap: 6px; flex-wrap: wrap; align-items: center; }
+    .nav-count.on { color: var(--ok); font-weight: 600; }
+
+    .version-foot {
+      padding: 10px 14px;
+      border-top: 1px solid var(--border);
+      font-size: 11.5px;
+      color: var(--muted);
+      line-height: 1.5;
+      white-space: pre-line;
+    }
+
+    /* ===== Main Content Container ===== */
+    main.settings-content {
+      flex: 1;
+      min-width: 0;
+      height: 100%;
+      position: relative;
+      overflow-x: hidden;
+      overflow-y: auto;
+    }
+    .page-pad {
+      padding: 16px 20px 24px;
+    }
+
+    /* Floating Snackbar Toast (exact uTools .snackbar-msg-alert) */
+    .snackbar {
+      position: fixed;
+      top: 14px;
+      left: 50%;
+      transform: translateX(-50%);
+      z-index: 999;
+      padding: 8px 16px;
+      border-radius: 8px;
+      background: #222326;
+      color: #ffffff;
+      font-size: 13px;
+      box-shadow: 0 6px 20px rgba(0, 0, 0, 0.22);
+      pointer-events: none;
+    }
+    :root[data-theme="dark"] .snackbar {
+      background: #f5f5f7;
+      color: #161618;
+    }
+
+    /* ===== Buttons, Inputs, Pill Switches ===== */
+    .btn-group { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; }
+
     button.btn {
-      border: 1px solid var(--border); background: var(--surface); color: var(--fg);
-      border-radius: 6px; padding: 5px 10px; font-size: 12.5px; cursor: pointer;
+      height: 30px;
+      padding: 0 13px;
+      border-radius: 15px;
+      border: 1px solid var(--border-strong);
+      background: var(--surface);
+      color: var(--fg);
+      font-size: 12.5px;
+      font-family: inherit;
+      cursor: pointer;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      gap: 5px;
+      transition: background-color 100ms ease, border-color 100ms ease, color 100ms ease;
     }
-    button.btn:hover { border-color: var(--accent); color: var(--accent); }
-    button.btn.primary { background: var(--accent); color: #fff; border-color: transparent; }
-    button.btn.primary:hover { opacity: 0.92; color: #fff; }
-    button.btn.danger:hover { border-color: var(--danger); color: var(--danger); }
-    button.btn.sm { padding: 3px 8px; font-size: 11.5px; }
-    .msg { margin-bottom: 10px; padding: 7px 11px; border-radius: 7px; font-size: 12.5px; background: var(--accent-soft); color: var(--accent); }
-    .banner {
-      display: flex; align-items: center; justify-content: space-between; gap: 10px;
-      padding: 9px 12px; border-radius: 9px; margin-bottom: 10px;
-      background: var(--warn-soft); color: var(--warn); font-size: 12.5px;
+    button.btn:hover { background: var(--hover); border-color: var(--primary); color: var(--primary); }
+    button.btn:disabled { opacity: 0.4; cursor: default; pointer-events: none; }
+    button.btn.primary {
+      background: var(--primary);
+      border-color: transparent;
+      color: #ffffff;
+      font-weight: 500;
     }
-    .card {
-      background: var(--surface); border: 1px solid var(--border); border-radius: 9px;
-      padding: 12px 14px; margin-bottom: 9px;
+    :root[data-theme="dark"] button.btn.primary { color: #0f172a; }
+    button.btn.primary:hover { background: var(--primary-hover); color: #ffffff; }
+    :root[data-theme="dark"] button.btn.primary:hover { color: #0f172a; }
+    button.btn.soft {
+      border-color: transparent;
+      background: var(--chip-bg);
+      color: var(--fg);
     }
-    .card.disabled { opacity: 0.62; }
-    .plugin-head { display: flex; align-items: center; gap: 11px; }
-    .plugin-logo {
-      width: 36px; height: 36px; border-radius: 8px; background: var(--accent-soft);
-      color: var(--accent); display: grid; place-items: center; font-size: 18px; overflow: hidden; flex: 0 0 auto;
+    button.btn.soft:hover { background: var(--chip-hover); color: var(--fg); }
+    button.btn.danger { color: var(--danger); border-color: transparent; background: var(--danger-soft); }
+    button.btn.danger:hover { background: var(--danger); color: #ffffff; border-color: transparent; }
+    button.btn.sm { height: 26px; padding: 0 11px; font-size: 12px; }
+
+    input[type="text"], select {
+      height: 32px;
+      padding: 0 10px;
+      border-radius: 6px;
+      border: 1px solid var(--border-strong);
+      background: var(--surface);
+      color: var(--fg);
+      font-size: 13px;
+      font-family: inherit;
+      outline: none;
+      transition: border-color 120ms ease, box-shadow 120ms ease;
     }
-    .plugin-logo img { width: 32px; height: 32px; object-fit: contain; }
-    .plugin-info { flex: 1; min-width: 0; }
-    .plugin-title { font-weight: 600; font-size: 14.5px; display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
-    .plugin-ver { font-size: 11.5px; color: var(--muted); font-weight: 400; }
-    .plugin-desc { font-size: 12px; color: var(--muted); margin-top: 2px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-    .pills { display: flex; flex-wrap: wrap; gap: 5px; margin-top: 8px; }
-    .pill {
-      font-size: 11px; padding: 2px 7px; border-radius: 5px;
-      background: var(--bg); color: var(--muted); border: 1px solid var(--border);
+    input[type="text"]:focus, select:focus {
+      border-color: var(--primary);
+      box-shadow: 0 0 0 2px var(--primary-soft);
     }
-    .pill.tool { color: var(--accent); border-color: var(--accent-soft); background: var(--accent-soft); }
-    .pill.ok { color: var(--ok); border-color: transparent; background: var(--ok-soft); }
-    .pill.warn { color: var(--warn); border-color: transparent; background: var(--warn-soft); }
-    .setting-row {
-      display: flex; align-items: center; justify-content: space-between; gap: 14px;
-      padding: 10px 0; border-bottom: 1px solid var(--border);
+    input[type="text"]::placeholder { color: var(--muted); }
+
+    /* Custom Material / Apple-grade Toggle Switch (replaces raw browser checkbox) */
+    input.u-switch {
+      -webkit-appearance: none;
+      appearance: none;
+      position: relative;
+      width: 34px;
+      height: 20px;
+      border-radius: 99px;
+      background: var(--switch-off);
+      border: 0;
+      outline: 0;
+      cursor: pointer;
+      flex: 0 0 34px;
+      transition: background-color 160ms ease;
+      margin: 0;
     }
-    .setting-row:last-child { border-bottom: 0; }
-    .setting-title { font-weight: 600; font-size: 13.5px; }
-    .setting-sub { font-size: 12px; color: var(--muted); margin-top: 2px; }
-    select, input[type="text"] {
-      padding: 6px 9px; border-radius: 6px; border: 1px solid var(--border);
-      background: var(--bg); color: var(--fg); font-size: 12.5px;
+    input.u-switch::after {
+      content: "";
+      position: absolute;
+      top: 2px;
+      left: 2px;
+      width: 16px;
+      height: 16px;
+      border-radius: 50%;
+      background: #ffffff;
+      box-shadow: 0 1px 3px rgba(0, 0, 0, 0.24);
+      transition: transform 160ms cubic-bezier(0.2, 0.8, 0.2, 1);
     }
-    input[type="checkbox"] { width: 17px; height: 17px; accent-color: var(--accent); cursor: pointer; }
-    .form-row { display: flex; gap: 7px; flex-wrap: wrap; align-items: center; }
+    input.u-switch:checked { background: var(--primary); }
+    input.u-switch:checked::after { transform: translateX(14px); }
+
+    .inline-switch {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      font-size: 12.5px;
+      color: var(--fg-secondary);
+      cursor: pointer;
+    }
+
+    /* Cards (uTools 8.0.2 11px border-radius flat elevated panels) */
+    .u-card {
+      background: var(--surface);
+      border-radius: 11px;
+      padding: 14px 18px;
+      margin-bottom: 14px;
+    }
+    .u-card-flush {
+      background: var(--surface);
+      border-radius: 11px;
+      margin-bottom: 14px;
+      overflow: hidden;
+    }
+    .u-card-header {
+      height: 46px;
+      padding: 0 18px;
+      border-bottom: 1px solid var(--border);
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+    }
+    .u-card-title { font-size: 14.5px; font-weight: 600; }
+
+    .page-header {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+      margin-bottom: 14px;
+    }
+    .page-header h2 { margin: 0; font-size: 16px; font-weight: 600; }
+
+    .form-row { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; }
     .form-row input[type="text"], .form-row select { flex: 1; min-width: 120px; }
-    .empty-tip { text-align: center; padding: 24px 0; color: var(--muted); font-size: 13px; }
-    .inline-switch { display: inline-flex; align-items: center; gap: 4px; font-size: 12px; color: var(--muted); cursor: pointer; }
+
+    .pill {
+      display: inline-flex;
+      align-items: center;
+      height: 22px;
+      padding: 0 8px;
+      border-radius: 11px;
+      font-size: 11.5px;
+      background: var(--chip-bg);
+      color: var(--fg-secondary);
+    }
+    .pill.tool { background: var(--primary-soft); color: var(--primary); }
+    .pill.ok { background: var(--ok-soft); color: var(--ok); }
+    .pill.warn { background: var(--warn-soft); color: var(--warn); }
+
+    .empty-tip {
+      text-align: center;
+      padding: 28px 16px;
+      color: var(--muted);
+      font-size: 13px;
+    }
+
+    /* ===== Tab 1: Installed Plugins — Exact uTools 8.0.2 Master-Detail Split View ===== */
+    .installed-split {
+      display: flex;
+      width: 100%;
+      height: 100%;
+    }
+    .installed-list-col {
+      width: 228px;
+      flex: 0 0 228px;
+      height: 100%;
+      border-right: 1px solid var(--border);
+      background: var(--surface);
+      display: flex;
+      flex-direction: column;
+    }
+    .installed-list-tools {
+      padding: 10px;
+      border-bottom: 1px solid var(--border);
+      display: flex;
+      gap: 6px;
+    }
+    .installed-list-tools .btn { flex: 1; padding: 0 8px; }
+    .installed-running-bar {
+      padding: 7px 10px;
+      border-bottom: 1px solid var(--border);
+      background: var(--ok-soft);
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 6px;
+      font-size: 12px;
+      color: var(--ok);
+    }
+    .installed-list-scroll {
+      flex: 1;
+      min-height: 0;
+      overflow-y: auto;
+      padding: 6px;
+    }
+    .installed-item {
+      width: 100%;
+      display: flex;
+      align-items: center;
+      gap: 9px;
+      border-radius: 7px;
+      cursor: pointer;
+      padding: 7px 8px 7px 10px;
+      margin-bottom: 1px;
+      transition: background-color 80ms ease;
+    }
+    .installed-item:hover { background: var(--hover); }
+    .installed-item.selected { background: var(--selected); }
+    .installed-item.disabled .installed-item-name { opacity: 0.48; }
+    .installed-item.disabled .installed-item-logo img { opacity: 0.45; filter: grayscale(60%); }
+    .installed-item-logo {
+      width: 26px;
+      height: 26px;
+      flex: 0 0 26px;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      position: relative;
+    }
+    .installed-item-logo img { width: 26px; height: 26px; object-fit: contain; border-radius: 5px; }
+    .installed-item-name {
+      flex: 1;
+      min-width: 0;
+      font-size: 13px;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      white-space: nowrap;
+    }
+    .running-dot {
+      width: 7px;
+      height: 7px;
+      border-radius: 50%;
+      background: var(--ok-dot);
+      flex: 0 0 7px;
+    }
+
+    /* Right detail pane (.installed-view) */
+    .installed-view {
+      flex: 1;
+      min-width: 0;
+      height: 100%;
+      display: flex;
+      flex-direction: column;
+      background: var(--bg);
+    }
+    .installed-view-header {
+      display: flex;
+      align-items: center;
+      gap: 14px;
+      padding: 18px 20px 14px;
+      background: var(--surface);
+    }
+    .installed-view-logo {
+      width: 58px;
+      height: 58px;
+      flex: 0 0 58px;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+    }
+    .installed-view-logo img { width: 58px; height: 58px; object-fit: contain; border-radius: 12px; }
+    .installed-view-info { flex: 1; min-width: 0; }
+    .installed-view-title {
+      font-size: 16px;
+      font-weight: 600;
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      flex-wrap: wrap;
+    }
+    .installed-view-ver { font-size: 13px; font-weight: 400; color: var(--muted); }
+    .installed-view-desc {
+      margin-top: 5px;
+      font-size: 13px;
+      line-height: 18px;
+      color: var(--muted);
+      display: -webkit-box;
+      -webkit-box-orient: vertical;
+      -webkit-line-clamp: 2;
+      overflow: hidden;
+    }
+    .installed-view-handle-btns {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      flex-wrap: wrap;
+      gap: 10px;
+      padding: 10px 20px;
+      background: var(--surface);
+      border-bottom: 1px solid var(--border);
+    }
+    .installed-view-body {
+      flex: 1;
+      min-height: 0;
+      overflow-y: auto;
+      padding: 16px 20px 24px;
+    }
+    .feature-block {
+      background: var(--surface);
+      border-radius: 10px;
+      padding: 12px 14px;
+      margin-bottom: 10px;
+    }
+    .feature-explain {
+      font-size: 13.5px;
+      color: var(--fg);
+      margin-bottom: 8px;
+      font-weight: 500;
+    }
+    .feature-cmds { display: flex; flex-wrap: wrap; gap: 6px; }
+    .cmd-chip {
+      height: 26px;
+      padding: 0 11px;
+      border-radius: 13px;
+      border: 0;
+      background: var(--chip-bg);
+      color: var(--fg);
+      font-size: 12.5px;
+      font-family: inherit;
+      cursor: pointer;
+      display: inline-flex;
+      align-items: center;
+      gap: 5px;
+      transition: background-color 100ms ease, color 100ms ease;
+    }
+    .cmd-chip:hover { background: var(--primary-soft); color: var(--primary); }
+    .cmd-chip.matcher { border: 1px dashed var(--border-strong); background: transparent; color: var(--fg-secondary); }
+    .cmd-chip.tool { background: var(--primary-soft); color: var(--primary); cursor: default; }
+
+    /* ===== Tab 8: Preferences — Exact uTools 8.0.2 .settings-preferences ===== */
+    .settings-preferences {
+      padding: 6px 24px 28px;
+      max-width: 680px;
+    }
+    .settings-preferences-title {
+      color: var(--primary);
+      font-size: 14.5px;
+      font-weight: 600;
+      margin: 22px 0 8px;
+    }
+    .settings-preferences-title:first-child { margin-top: 10px; }
+    .settings-preferences-item {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 16px;
+      min-height: 48px;
+      padding: 6px 14px;
+      background: var(--surface);
+      border-bottom: 1px solid var(--border);
+    }
+    .settings-preferences-group {
+      border-radius: 11px;
+      overflow: hidden;
+      margin-bottom: 4px;
+    }
+    .settings-preferences-group .settings-preferences-item:last-child { border-bottom: 0; }
+    .pref-label { font-size: 13.5px; color: var(--fg); }
+    .pref-sub { font-size: 12px; color: var(--muted); margin-top: 2px; }
+
+    /* Segmented theme bar */
+    .seg-group {
+      display: inline-flex;
+      padding: 2px;
+      border-radius: 8px;
+      background: var(--chip-bg);
+      gap: 2px;
+    }
+    .seg-btn {
+      border: 0;
+      background: transparent;
+      color: var(--fg-secondary);
+      height: 26px;
+      padding: 0 11px;
+      border-radius: 6px;
+      font-size: 12.5px;
+      cursor: pointer;
+      font-family: inherit;
+    }
+    .seg-btn.active {
+      background: var(--surface);
+      color: var(--fg);
+      font-weight: 500;
+      box-shadow: 0 1px 2px rgba(0, 0, 0, 0.12);
+    }
+
+    /* Hotkey recommended chips */
+    .hotkey-recommend {
+      display: flex;
+      justify-content: flex-end;
+      gap: 6px;
+      padding: 6px 14px 10px;
+      background: var(--surface);
+      border-bottom: 1px solid var(--border);
+    }
+    .hotkey-chip {
+      border: 1px solid var(--border-strong);
+      background: transparent;
+      color: var(--primary);
+      border-radius: 4px;
+      padding: 2px 8px;
+      font-size: 11.5px;
+      cursor: pointer;
+      font-family: inherit;
+    }
+    .hotkey-chip:hover { background: var(--primary-soft); border-color: var(--primary); }
+
+    /* ===== Shortcuts Table (.settings-shortcut-body) ===== */
+    .shortcut-header {
+      display: flex;
+      align-items: center;
+      padding: 12px 18px;
+      border-bottom: 1px dashed var(--border);
+      font-size: 12.5px;
+      color: var(--muted);
+    }
+    .shortcut-row {
+      display: flex;
+      align-items: center;
+      min-height: 46px;
+      padding: 6px 18px;
+      border-bottom: 1px solid var(--border);
+      gap: 12px;
+    }
+    .shortcut-row:last-child { border-bottom: 0; }
+    .keycap {
+      display: inline-flex;
+      align-items: center;
+      padding: 3px 9px;
+      border-radius: 5px;
+      background: var(--chip-bg);
+      border: 1px solid var(--border);
+      font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+      font-size: 12px;
+      color: var(--primary);
+      font-weight: 600;
+    }
+
+    /* ===== Local Open rows (.settings-localopen-item) ===== */
+    .localopen-item {
+      display: flex;
+      align-items: center;
+      min-height: 52px;
+      padding: 6px 16px;
+      gap: 12px;
+      border-bottom: 1px solid var(--border);
+    }
+    .localopen-item:last-child { border-bottom: 0; }
+    .localopen-icon {
+      width: 32px;
+      height: 32px;
+      flex: 0 0 32px;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+    }
+    .localopen-info { flex: 1; min-width: 0; }
+    .localopen-name { font-size: 13.5px; font-weight: 500; display: flex; align-items: center; gap: 6px; }
+    .localopen-path {
+      font-size: 12px;
+      color: var(--muted);
+      margin-top: 2px;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      white-space: nowrap;
+    }
+
+    /* ===== My Data (.database-header) ===== */
+    .database-header {
+      background: var(--surface);
+      border-radius: 11px;
+      padding: 20px;
+      display: grid;
+      grid-template-columns: repeat(3, 1fr);
+      gap: 12px;
+      margin-bottom: 14px;
+      text-align: center;
+    }
+    .db-stat-box { display: flex; flex-direction: column; align-items: center; gap: 4px; }
+    .db-stat-num { font-size: 20px; font-weight: 600; color: var(--primary); font-variant-numeric: tabular-nums; }
+    .db-stat-label { font-size: 12px; color: var(--muted); }
+
+    /* ===== Schedules & Connections ===== */
+    .status-dot {
+      display: inline-block;
+      width: 8px;
+      height: 8px;
+      border-radius: 50%;
+      margin-right: 6px;
+      background: var(--muted);
+    }
+    .status-dot.online { background: var(--ok-dot); box-shadow: 0 0 0 3px var(--ok-soft); }
+
     .feature-line {
-      display: flex; align-items: center; justify-content: space-between; gap: 8px;
-      padding: 7px 0; border-bottom: 1px solid var(--border);
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+      padding: 8px 0;
+      border-bottom: 1px solid var(--border);
     }
     .feature-line:last-child { border-bottom: 0; }
+    .pills { display: flex; flex-wrap: wrap; gap: 6px; }
   </style>
 </head>
 <body>
-  <div class="layout">
-    <aside>
-      <button class="nav-btn active" data-tab="plugins"><span>已安装插件</span><span class="nav-count" id="cnt-plugins">0</span></button>
-      <button class="nav-btn" data-tab="localopen"><span>本地启动</span><span class="nav-count" id="cnt-localopen">0</span></button>
-      <button class="nav-btn" data-tab="shortcuts"><span>全局快捷键</span><span class="nav-count" id="cnt-shortcuts">0</span></button>
-      <button class="nav-btn" data-tab="superpanel"><span>超级面板</span><span class="nav-count" id="cnt-superpanel">0</span></button>
-      <button class="nav-btn" data-tab="schedules"><span>定时任务</span><span class="nav-count" id="cnt-schedules">0</span></button>
-      <button class="nav-btn" data-tab="mcp"><span>AI Agent</span><span class="nav-count" id="cnt-mcp">关</span></button>
-      <button class="nav-btn" data-tab="data"><span>我的数据</span></button>
-      <button class="nav-btn" data-tab="settings"><span>偏好设置</span></button>
-      <button class="nav-btn" data-tab="tools"><span>所有功能</span></button>
+  <div id="msg" class="snackbar" hidden></div>
+
+  <div class="settings-body">
+    <aside class="settings-menus">
+      <div class="menus-scroll">
+        <div class="settings-menus-header">插件与应用</div>
+        <button class="nav-btn active" data-tab="plugins">
+          <span class="nav-icon"><svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M21 16V8a2 2 0 0 0-1-1.73l-7-4a2 2 0 0 0-2 0l-7 4A2 2 0 0 0 3 8v8a2 2 0 0 0 1 1.73l7 4a2 2 0 0 0 2 0l7-4A2 2 0 0 0 21 16z"/><polyline points="3.27 6.96 12 12.01 20.73 6.96"/><line x1="12" y1="22.08" x2="12" y2="12"/></svg></span>
+          <span class="nav-label">已安装插件</span>
+          <span class="nav-count" id="cnt-plugins">0</span>
+        </button>
+        <button class="nav-btn" data-tab="tools">
+          <span class="nav-icon"><svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="3" width="7" height="7" rx="1.5"/><rect x="14" y="3" width="7" height="7" rx="1.5"/><rect x="14" y="14" width="7" height="7" rx="1.5"/><rect x="3" y="14" width="7" height="7" rx="1.5"/></svg></span>
+          <span class="nav-label">所有功能</span>
+        </button>
+
+        <div class="settings-menus-header">效率配置</div>
+        <button class="nav-btn" data-tab="localopen">
+          <span class="nav-icon"><svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M22 19a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h5l2 3h9a2 2 0 0 1 2 2z"/></svg></span>
+          <span class="nav-label">本地启动</span>
+          <span class="nav-count" id="cnt-localopen">0</span>
+        </button>
+        <button class="nav-btn" data-tab="shortcuts">
+          <span class="nav-icon"><svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><rect x="2" y="4" width="20" height="16" rx="2"/><path d="M6 8h.01M10 8h.01M14 8h.01M18 8h.01M8 12h.01M12 12h.01M16 12h.01M7 16h10"/></svg></span>
+          <span class="nav-label">全局快捷键</span>
+          <span class="nav-count" id="cnt-shortcuts">0</span>
+        </button>
+        <button class="nav-btn" data-tab="superpanel">
+          <span class="nav-icon"><svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><polygon points="13 2 3 14 12 14 11 22 21 10 12 10 13 2"/></svg></span>
+          <span class="nav-label">超级面板</span>
+          <span class="nav-count" id="cnt-superpanel">0</span>
+        </button>
+        <button class="nav-btn" data-tab="schedules">
+          <span class="nav-icon"><svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><polyline points="12 7 12 12 15 15"/></svg></span>
+          <span class="nav-label">定时任务</span>
+          <span class="nav-count" id="cnt-schedules">0</span>
+        </button>
+        <button class="nav-btn" data-tab="mcp">
+          <span class="nav-icon"><svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="5" r="2.5"/><circle cx="5" cy="19" r="2.5"/><circle cx="19" cy="19" r="2.5"/><line x1="10.7" y1="7.2" x2="6.3" y2="16.8"/><line x1="13.3" y1="7.2" x2="17.7" y2="16.8"/><line x1="7.5" y1="19" x2="16.5" y2="19"/></svg></span>
+          <span class="nav-label">AI Agent</span>
+          <span class="nav-count" id="cnt-mcp">关</span>
+        </button>
+
+        <div class="settings-menus-header">系统与数据</div>
+        <button class="nav-btn" data-tab="data">
+          <span class="nav-icon"><svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><ellipse cx="12" cy="5" rx="9" ry="3"/><path d="M21 12c0 1.66-4 3-9 3s-9-1.34-9-3"/><path d="M3 5v14c0 1.66 4 3 9 3s9-1.34 9-3V5"/></svg></span>
+          <span class="nav-label">我的数据</span>
+        </button>
+        <button class="nav-btn" data-tab="settings">
+          <span class="nav-icon"><svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/></svg></span>
+          <span class="nav-label">偏好设置</span>
+        </button>
+      </div>
       <div class="version-foot" id="meta"></div>
     </aside>
-    <main>
-      <div id="msg" class="msg" hidden></div>
 
-      <!-- 1. Installed Plugins & Running Background Processes -->
-      <section id="tab-plugins">
-        <div class="header">
-          <h2>已安装插件</h2>
-          <div class="btn-group">
-            <button id="btn-import-file" class="btn">安装 .upx / .zip / plugin.json</button>
-            <button id="btn-import-dir" class="btn primary">批量扫描目录导入</button>
+    <main class="settings-content">
+      <!-- 1. Installed Plugins (Exact uTools 8.0.2 Master-Detail Split View) -->
+      <section id="tab-plugins" class="installed-split">
+        <div class="installed-list-col">
+          <div class="installed-list-tools">
+            <button id="btn-import-file" class="btn sm soft" title="导入 .upx / .zip / plugin.json">+ 导入插件</button>
+            <button id="btn-import-dir" class="btn sm soft" title="扫描整个目录批量导入">扫描目录</button>
           </div>
-        </div>
-        <div id="running-banner" class="banner" hidden>
-          <span id="running-text"></span>
-          <div class="btn-group">
-            <button id="btn-clear-bg" class="btn sm">清理后台 (clear)</button>
-            <button id="btn-clear-all" class="btn sm danger">含分离窗口全部结束</button>
+          <div id="running-banner" class="installed-running-bar" hidden>
+            <span id="running-text">0 运行中</span>
+            <div class="btn-group" style="gap:4px;">
+              <button id="btn-clear-bg" class="btn sm soft" style="height:22px;padding:0 7px;font-size:11px;">清理</button>
+              <button id="btn-clear-all" class="btn sm danger" style="height:22px;padding:0 7px;font-size:11px;">全停</button>
+            </div>
           </div>
+          <div id="plugin-list" class="installed-list-scroll"></div>
         </div>
-        <div id="plugin-list"></div>
+        <div id="plugin-detail" class="installed-view"></div>
       </section>
 
       <!-- 2. Local Open -->
-      <section id="tab-localopen" hidden>
-        <div class="header">
-          <h2>本地启动</h2>
-          <div class="btn-group">
-            <button id="btn-pick-file" class="btn">添加本地文件</button>
-            <button id="btn-pick-dir" class="btn primary">添加文件夹</button>
+      <section id="tab-localopen" class="page-pad" hidden>
+        <div class="u-card">
+          <div class="page-header" style="margin-bottom:8px;">
+            <h2>本地启动</h2>
+            <div class="btn-group">
+              <button id="btn-pick-file" class="btn sm soft">添加本地文件</button>
+              <button id="btn-pick-dir" class="btn sm primary">添加文件夹</button>
+            </div>
           </div>
-        </div>
-        <div class="card">
-          <div class="setting-title" style="margin-bottom:8px;">添加自定义网址或路径快捷入口</div>
+          <div class="pref-sub" style="margin-bottom:12px;">将常用目录、脚本或网址加入主搜索框，支持中文拼音首字母瞬间打开。</div>
           <div class="form-row">
             <input id="lo-name" type="text" placeholder="名称（如：工作区文档）">
             <input id="lo-target" type="text" placeholder="本地路径或 https:// 网址">
-            <input id="lo-keywords" type="text" placeholder="别名关键词（逗号分隔，可选）">
+            <input id="lo-keywords" type="text" placeholder="别名关键词（逗号分隔）">
             <button id="btn-add-lo" class="btn primary">添加</button>
           </div>
         </div>
-        <div id="localopen-list"></div>
+        <div class="u-card-flush">
+          <div class="u-card-header">
+            <span class="u-card-title">已添加项目</span>
+          </div>
+          <div id="localopen-list"></div>
+        </div>
       </section>
 
       <!-- 3. Global Shortcuts -->
-      <section id="tab-shortcuts" hidden>
-        <div class="header"><h2>全局快捷键</h2></div>
-        <div class="card">
-          <div class="setting-title" style="margin-bottom:8px;">绑定新快捷键到插件或内置指令</div>
+      <section id="tab-shortcuts" class="page-pad" hidden>
+        <div class="u-card">
+          <div class="page-header" style="margin-bottom:10px;">
+            <h2>全局快捷键</h2>
+          </div>
           <div class="form-row">
-            <input id="sc-accel" type="text" placeholder="按键组合（如 Alt+C、CommandOrControl+Shift+J）">
+            <input id="sc-accel" type="text" placeholder="点击此处按下组合键录制（如 Alt+C）">
             <select id="sc-target"></select>
             <button id="btn-add-sc" class="btn primary">绑定快捷键</button>
           </div>
-          <div class="setting-sub" style="margin-top:6px;">提示：可直接点击输入框按下组合键自动录制，或手动输入 Electron Accelerator 格式。</div>
+          <div class="pref-sub" style="margin-top:8px;">支持直接按键录制或手动输入 Electron Accelerator 格式。</div>
         </div>
-        <div id="shortcut-list"></div>
+        <div class="u-card-flush">
+          <div class="shortcut-header">
+            <div style="width:170px;">快捷键</div>
+            <div style="flex:1;">触发功能</div>
+            <div style="width:90px;">状态</div>
+            <div style="width:110px;text-align:right;">操作</div>
+          </div>
+          <div id="shortcut-list"></div>
+        </div>
       </section>
 
       <!-- 4. Super Panel -->
-      <section id="tab-superpanel" hidden>
-        <div class="header">
+      <section id="tab-superpanel" class="page-pad" hidden>
+        <div class="page-header">
           <h2>超级面板</h2>
-          <div class="btn-group">
-            <button id="btn-preview-sp" class="btn primary">立即预览超级面板</button>
-          </div>
+          <button id="btn-preview-sp" class="btn primary">立即预览超级面板</button>
         </div>
-        <div class="card">
-          <div class="setting-row">
+        <div class="settings-preferences-group" style="margin-bottom:14px;">
+          <div class="settings-preferences-item">
             <div>
-              <div class="setting-title">启用超级面板</div>
-              <div class="setting-sub">在鼠标光标位置快速弹出上下文相关插件与快捷操作</div>
+              <div class="pref-label">启用超级面板</div>
+              <div class="pref-sub">在鼠标光标位置快速弹出上下文匹配插件与固定操作</div>
             </div>
-            <input id="pref-sp-enabled" type="checkbox">
+            <input id="pref-sp-enabled" class="u-switch" type="checkbox">
           </div>
-          <div class="setting-row">
+          <div class="settings-preferences-item">
             <div>
-              <div class="setting-title">超级面板呼出快捷键</div>
-              <div class="setting-sub" id="sp-hotkey-hint">当前生效快捷键</div>
+              <div class="pref-label">超级面板呼出快捷键</div>
+              <div class="pref-sub" id="sp-hotkey-hint">当前生效快捷键</div>
             </div>
             <select id="pref-sp-hotkey">
               <option value="Alt+Q">Alt + Q</option>
@@ -227,167 +849,216 @@
             </select>
           </div>
         </div>
-        <div class="card">
-          <div class="setting-title" style="margin-bottom:8px;">固定到超级面板的功能</div>
+        <div class="u-card">
+          <div class="u-card-title" style="margin-bottom:10px;">固定到超级面板的功能</div>
           <div class="form-row" style="margin-bottom:10px;">
             <select id="sp-pin-select"></select>
-            <button id="btn-sp-pin-add" class="btn">添加到超级面板</button>
+            <button id="btn-sp-pin-add" class="btn soft">添加到面板</button>
           </div>
           <div id="sp-pin-list"></div>
         </div>
       </section>
 
-      <!-- 4b. Plugin Scheduled Tasks (uTools 8.0) -->
-      <section id="tab-schedules" hidden>
-        <div class="header"><h2>插件定时任务</h2></div>
-        <div class="card">
-          <div class="setting-title" style="margin-bottom:8px;">新建定时任务（支持 5 段 Cron 或间隔分钟）</div>
+      <!-- 5. Scheduled Tasks -->
+      <section id="tab-schedules" class="page-pad" hidden>
+        <div class="u-card">
+          <div class="page-header" style="margin-bottom:10px;">
+            <h2>插件定时任务</h2>
+          </div>
           <div class="form-row">
-            <input id="sch-name" type="text" placeholder="任务名称（如：每日早间检查）">
+            <input id="sch-name" type="text" placeholder="任务名称（如：每日检查）">
             <select id="sch-target"></select>
-            <input id="sch-cron" type="text" placeholder="5 段 Cron（如 */30 * * * *，留空按分钟）">
-            <input id="sch-interval" type="text" style="max-width:110px;" placeholder="或间隔分钟">
+            <input id="sch-cron" type="text" placeholder="5 段 Cron（如 */30 * * * *）">
+            <input id="sch-interval" type="text" style="max-width:105px;" placeholder="或间隔分钟">
             <button id="btn-add-sch" class="btn primary">创建任务</button>
           </div>
         </div>
         <div id="schedule-list"></div>
       </section>
 
-      <!-- 4c. Local MCP Server / AI Agent Connection (uTools 8.0.1/8.0.2) -->
-      <section id="tab-mcp" hidden>
-        <div class="header">
-          <h2>AI Agent 连接（本地 MCP 服务）</h2>
-          <div class="btn-group">
-            <button id="btn-copy-mcp-cfg" class="btn">复制 MCP 客户端配置</button>
-          </div>
+      <!-- 6. AI Agent / Local MCP Server -->
+      <section id="tab-mcp" class="page-pad" hidden>
+        <div class="page-header">
+          <h2>AI Agent 连接（本地 MCP）</h2>
+          <button id="btn-copy-mcp-cfg" class="btn soft">复制 MCP 客户端配置</button>
         </div>
-        <div class="card">
-          <div class="setting-row">
+        <div class="settings-preferences-group" style="margin-bottom:14px;">
+          <div class="settings-preferences-item">
             <div>
-              <div class="setting-title">开启本地 MCP HTTP 服务</div>
-              <div class="setting-sub" id="mcp-status-sub">未启动 · 仅监听 127.0.0.1 本地回环地址</div>
+              <div class="pref-label"><span id="mcp-dot" class="status-dot"></span>开启本地 MCP HTTP 服务</div>
+              <div class="pref-sub" id="mcp-status-sub">未启动 · 仅监听 127.0.0.1 本地回环地址</div>
             </div>
-            <input id="pref-mcp-enabled" type="checkbox">
+            <input id="pref-mcp-enabled" class="u-switch" type="checkbox">
           </div>
-          <div class="setting-row">
+          <div class="settings-preferences-item">
             <div>
-              <div class="setting-title">自定义 MCP 服务端口</div>
-              <div class="setting-sub">默认 33128（uTools 8.0.1+ 支持自定义端口）</div>
+              <div class="pref-label">自定义 MCP 服务端口</div>
+              <div class="pref-sub">默认 33128（uTools 8.0.2 标准端口）</div>
             </div>
             <div class="btn-group">
-              <input id="pref-mcp-port" type="text" style="width:100px;" placeholder="33128">
-              <button id="btn-save-mcp-port" class="btn sm">应用端口</button>
+              <input id="pref-mcp-port" type="text" style="width:92px;" placeholder="33128">
+              <button id="btn-save-mcp-port" class="btn sm soft">应用</button>
             </div>
           </div>
         </div>
-        <div class="card">
-          <div class="setting-title" style="margin-bottom:6px;">已暴露给 AI Agent 的 MCP 工具列表</div>
+        <div class="u-card">
+          <div class="u-card-title" style="margin-bottom:10px;">已暴露给 AI Agent 的 MCP 工具</div>
           <div id="mcp-tools-list" class="pills"></div>
         </div>
-        <div class="card">
-          <div class="setting-title" style="margin-bottom:8px;">AI 模型配置（供插件调用 utools.ai / utools.allAiModels）</div>
-          <div class="form-row" style="margin-bottom:8px;">
-            <input id="ai-label" type="text" placeholder="显示名称（如 DeepSeek / 本地 Ollama）">
-            <input id="ai-base" type="text" placeholder="OpenAI 兼容接口（如 http://127.0.0.1:11434/v1）">
-            <input id="ai-model" type="text" placeholder="模型名（如 deepseek-chat / qwen2.5）">
-            <input id="ai-key" type="text" placeholder="API Key（本地模型可留空）">
+        <div class="u-card">
+          <div class="u-card-title" style="margin-bottom:10px;">AI 模型配置（供插件 utools.ai 调用）</div>
+          <div class="form-row" style="margin-bottom:10px;">
+            <input id="ai-label" type="text" placeholder="名称（如 DeepSeek / Ollama）">
+            <input id="ai-base" type="text" placeholder="OpenAI 兼容接口（.../v1）">
+            <input id="ai-model" type="text" placeholder="模型名（如 deepseek-chat）">
+            <input id="ai-key" type="text" placeholder="API Key（可选）">
             <button id="btn-add-ai" class="btn primary">添加模型</button>
           </div>
           <div id="ai-model-list"></div>
         </div>
       </section>
 
-      <!-- 5. My Data -->
-      <section id="tab-data" hidden>
-        <div class="header">
+      <!-- 7. My Data -->
+      <section id="tab-data" class="page-pad" hidden>
+        <div class="page-header">
           <h2>我的数据</h2>
-          <div class="btn-group">
-            <button id="btn-open-userdata" class="btn">打开数据目录</button>
+          <button id="btn-open-userdata" class="btn soft">打开本地数据目录</button>
+        </div>
+        <div class="database-header">
+          <div class="db-stat-box">
+            <span class="db-stat-num" id="stat-db-docs">0</span>
+            <span class="db-stat-label">插件文档总量</span>
+          </div>
+          <div class="db-stat-box">
+            <span class="db-stat-num" id="stat-db-clip">0</span>
+            <span class="db-stat-label">剪贴板历史</span>
+          </div>
+          <div class="db-stat-box">
+            <span class="db-stat-num" id="stat-db-size">0 B</span>
+            <span class="db-stat-label">本地占用空间</span>
           </div>
         </div>
-        <div class="card">
-          <div class="setting-row">
-            <div>
-              <div class="setting-title">数据存储位置</div>
-              <div class="setting-sub" id="data-dir"></div>
+        <div class="settings-preferences-group" style="margin-bottom:14px;">
+          <div class="settings-preferences-item">
+            <div style="min-width:0;flex:1;">
+              <div class="pref-label">本地数据目录</div>
+              <div class="pref-sub" id="data-dir" style="overflow:hidden;text-overflow:ellipsis;white-space:nowrap;"></div>
             </div>
           </div>
-          <div class="setting-row">
+          <div class="settings-preferences-item">
             <div>
-              <div class="setting-title">剪贴板历史缓存</div>
-              <div class="setting-sub" id="data-clip-sub">当前共 0 条记录</div>
+              <div class="pref-label">剪贴板历史缓存</div>
+              <div class="pref-sub" id="data-clip-sub">当前共 0 条记录</div>
             </div>
-            <button id="btn-clear-clip" class="btn danger">清空剪贴板历史</button>
+            <button id="btn-clear-clip" class="btn sm danger">清空剪贴板</button>
           </div>
-          <div class="setting-row">
+          <div class="settings-preferences-item">
             <div>
-              <div class="setting-title">搜索频率与最近使用统计</div>
-              <div class="setting-sub" id="data-usage-sub">当前共 0 条记录</div>
+              <div class="pref-label">搜索频率与最近使用统计</div>
+              <div class="pref-sub" id="data-usage-sub">当前共 0 条记录</div>
             </div>
-            <button id="btn-clear-usage" class="btn danger">重置使用记录</button>
+            <button id="btn-clear-usage" class="btn sm danger">重置统计</button>
           </div>
         </div>
-        <div id="data-plugin-list"></div>
+        <div class="u-card-flush">
+          <div class="u-card-header"><span class="u-card-title">各插件本地数据库</span></div>
+          <div id="data-plugin-list"></div>
+        </div>
       </section>
 
-      <!-- 6. Preferences -->
-      <section id="tab-settings" hidden>
-        <div class="header"><h2>偏好设置</h2></div>
-        <div class="card">
-          <div class="setting-row">
+      <!-- 8. Preferences (Exact uTools 8.0.2 .settings-preferences) -->
+      <section id="tab-settings" class="settings-preferences" hidden>
+        <div class="settings-preferences-title">基本设置</div>
+        <div class="settings-preferences-group">
+          <div class="settings-preferences-item">
             <div>
-              <div class="setting-title">主题外观</div>
-              <div class="setting-sub">与系统深浅色联动，或固定浅色 / 深色模式</div>
-            </div>
-            <select id="pref-theme">
-              <option value="system">跟随系统</option>
-              <option value="light">浅色 (#f4f4f4)</option>
-              <option value="dark">深色 (#303133)</option>
-            </select>
-          </div>
-          <div class="setting-row">
-            <div>
-              <div class="setting-title">主搜索框全局快捷键</div>
-              <div class="setting-sub" id="hotkey-hint">当前生效快捷键</div>
+              <div class="pref-label">主搜索框呼出快捷键</div>
+              <div class="pref-sub" id="hotkey-hint">当前生效快捷键</div>
             </div>
             <select id="pref-hotkey">
               <option value="Alt+Space">Alt + Space</option>
-              <option value="CommandOrControl+Shift+Space">Ctrl/Cmd + Shift + Space</option>
               <option value="CommandOrControl+Space">Ctrl/Cmd + Space</option>
+              <option value="CommandOrControl+Shift+Space">Ctrl/Cmd + Shift + Space</option>
               <option value="Alt+Q">Alt + Q</option>
             </select>
           </div>
-          <div class="setting-row">
+          <div class="hotkey-recommend">
+            <span style="font-size:11.5px;color:var(--muted);margin-right:auto;align-self:center;">推荐快捷键</span>
+            <button class="hotkey-chip" data-hk="Alt+Space">Alt + Space</button>
+            <button class="hotkey-chip" data-hk="CommandOrControl+Space">Ctrl/Cmd + Space</button>
+            <button class="hotkey-chip" data-hk="CommandOrControl+Shift+Space">Ctrl/Cmd + Shift + Space</button>
+          </div>
+          <div class="settings-preferences-item">
             <div>
-              <div class="setting-title">搜索框占位提示词</div>
-              <div class="setting-sub">自定义主搜索框为空时的提示文本</div>
+              <div class="pref-label">搜索框占位提示词</div>
+              <div class="pref-sub">主搜索框为空时显示的提示文案</div>
             </div>
             <div class="btn-group">
               <input id="pref-placeholder" type="text" style="width:150px;" placeholder="Hi, Orbit">
-              <button id="btn-save-placeholder" class="btn sm">保存</button>
+              <button id="btn-save-placeholder" class="btn sm soft">保存</button>
             </div>
           </div>
-          <div class="setting-row">
+          <div class="settings-preferences-item">
             <div>
-              <div class="setting-title">窗口毛玻璃质感（macOS Vibrancy / Win11 Acrylic）</div>
-              <div class="setting-sub">uTools 8.0 风格半透明毛玻璃背景（修改后下次启动窗口完全生效）</div>
+              <div class="pref-label">开机自动启动</div>
+              <div class="pref-sub">登录系统后自动在后台启动 Orbit</div>
             </div>
-            <input id="pref-acrylic" type="checkbox">
+            <input id="pref-login" class="u-switch" type="checkbox">
           </div>
-          <div class="setting-row">
+        </div>
+
+        <div class="settings-preferences-title">外观与窗口</div>
+        <div class="settings-preferences-group">
+          <div class="settings-preferences-item">
             <div>
-              <div class="setting-title">桌面悬浮球（uTools 8.0.2）</div>
-              <div class="setting-sub" id="floatball-sub">在桌面显示可拖拽悬浮球，支持拖拽文件与隐藏 30 分钟后自动恢复</div>
+              <div class="pref-label">主题外观</div>
+              <div class="pref-sub">支持跟随系统深浅色自动切换</div>
+            </div>
+            <div>
+              <select id="pref-theme" hidden>
+                <option value="system">跟随系统</option>
+                <option value="light">浅色</option>
+                <option value="dark">深色</option>
+              </select>
+              <div class="seg-group" id="theme-seg">
+                <button type="button" class="seg-btn" data-val="system">跟随系统</button>
+                <button type="button" class="seg-btn" data-val="light">浅色</button>
+                <button type="button" class="seg-btn" data-val="dark">深色</button>
+              </div>
+            </div>
+          </div>
+          <div class="settings-preferences-item">
+            <div>
+              <div class="pref-label">窗口毛玻璃质感</div>
+              <div class="pref-sub">macOS Vibrancy / Windows 11 Acrylic 原生半透明质感</div>
+            </div>
+            <input id="pref-acrylic" class="u-switch" type="checkbox">
+          </div>
+          <div class="settings-preferences-item">
+            <div>
+              <div class="pref-label">桌面悬浮球</div>
+              <div class="pref-sub" id="floatball-sub">支持拖拽文件与右键临时隐藏 30 分钟后自动恢复</div>
             </div>
             <div class="btn-group">
-              <button id="btn-fb-hide30" class="btn sm">隐藏 30 分钟</button>
-              <input id="pref-floatball" type="checkbox">
+              <button id="btn-fb-hide30" class="btn sm soft">隐藏 30 分钟</button>
+              <input id="pref-floatball" class="u-switch" type="checkbox">
             </div>
           </div>
-          <div class="setting-row">
+          <div class="settings-preferences-item">
             <div>
-              <div class="setting-title">自动粘贴最近复制内容到搜索框</div>
-              <div class="setting-sub">复制文本/图片/文件后在设定时间内呼出 Orbit，自动填入并触发匹配插件</div>
+              <div class="pref-label">失去焦点自动隐藏</div>
+              <div class="pref-sub">点击其他应用窗口时自动收起主框</div>
+            </div>
+            <input id="pref-blur" class="u-switch" type="checkbox">
+          </div>
+        </div>
+
+        <div class="settings-preferences-title">搜索与效率</div>
+        <div class="settings-preferences-group">
+          <div class="settings-preferences-item">
+            <div>
+              <div class="pref-label">自动粘贴最近复制内容</div>
+              <div class="pref-sub">复制文本/图片/文件后呼出主框自动填入并匹配插件</div>
             </div>
             <select id="pref-autopaste">
               <option value="0">关闭</option>
@@ -397,47 +1068,37 @@
               <option value="-1">总是自动粘贴</option>
             </select>
           </div>
-          <div class="setting-row">
+          <div class="settings-preferences-item">
             <div>
-              <div class="setting-title">开机自动启动</div>
-              <div class="setting-sub">登录系统后自动在后台启动 Orbit（macOS / Windows）</div>
+              <div class="pref-label">插件退出后后台驻留保活</div>
+              <div class="pref-sub">Esc 退出时保持内存缓存秒开，随时可输入 clear 清理</div>
             </div>
-            <input id="pref-login" type="checkbox">
+            <input id="pref-keepalive" class="u-switch" type="checkbox">
           </div>
-          <div class="setting-row">
+          <div class="settings-preferences-item">
             <div>
-              <div class="setting-title">插件退出后后台驻留保活</div>
-              <div class="setting-sub">按 Esc 退出插件时保持后台缓存实现秒开，随时可输入 clear 一键清理释放内存</div>
+              <div class="pref-label">自动记录剪贴板历史</div>
+              <div class="pref-sub">在运行期间自动记录文本供「剪贴板历史」检索</div>
             </div>
-            <input id="pref-keepalive" type="checkbox">
+            <input id="pref-clip" class="u-switch" type="checkbox">
           </div>
-          <div class="setting-row">
+        </div>
+
+        <div class="settings-preferences-title">底层引擎</div>
+        <div class="settings-preferences-group">
+          <div class="settings-preferences-item">
             <div>
-              <div class="setting-title">失去焦点自动隐藏</div>
-              <div class="setting-sub">点击其他窗口时自动隐藏主搜索框</div>
-            </div>
-            <input id="pref-blur" type="checkbox">
-          </div>
-          <div class="setting-row">
-            <div>
-              <div class="setting-title">自动记录剪贴板历史</div>
-              <div class="setting-sub">在运行期间记录复制的文本供「剪贴板」插件检索</div>
-            </div>
-            <input id="pref-clip" type="checkbox">
-          </div>
-          <div class="setting-row">
-            <div>
-              <div class="setting-title">Rust 原生引擎 (napi-rs)</div>
-              <div class="setting-sub" id="native-hint">正在检测原生扩展模块…</div>
+              <div class="pref-label">Rust 原生加速核心 (napi-rs)</div>
+              <div class="pref-sub" id="native-hint">正在检测原生扩展模块…</div>
             </div>
             <span class="pill tool" id="native-badge">检查中</span>
           </div>
         </div>
       </section>
 
-      <!-- 7. All Features & AI Tools -->
-      <section id="tab-tools" hidden>
-        <div class="header"><h2>所有功能与 AI 工具</h2></div>
+      <!-- 9. All Features & AI Tools -->
+      <section id="tab-tools" class="page-pad" hidden>
+        <div class="page-header"><h2>所有功能与 AI 工具</h2></div>
         <div id="tools-list"></div>
       </section>
     </main>
@@ -445,9 +1106,15 @@
 
   <script>
     const TABS = ['plugins', 'localopen', 'shortcuts', 'superpanel', 'schedules', 'mcp', 'data', 'settings', 'tools']
+    const DEFAULT_PLUGIN_ICON = 'data:image/svg+xml,' + encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 40 40"><defs><linearGradient id="g" x1="0" y1="0" x2="1" y2="1"><stop offset="0%" stop-color="#8B7DF8"/><stop offset="100%" stop-color="#299EF9"/></linearGradient></defs><circle cx="20" cy="20" r="18" fill="url(#g)"/><path d="M20 9.5l9.5 5.2v10.6L20 30.5l-9.5-5.2V14.7z" fill="none" stroke="#fff" stroke-width="2.5" stroke-linejoin="round"/><path d="M10.8 14.9L20 20l9.2-5.1M20 20v10.4" fill="none" stroke="#fff" stroke-width="2.4" stroke-linecap="round"/></svg>')
+    const FOLDER_ICON = 'data:image/svg+xml,' + encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 40 40"><defs><linearGradient id="g" x1="0" y1="0" x2="0" y2="1"><stop offset="0%" stop-color="#60B5FF"/><stop offset="100%" stop-color="#257FE6"/></linearGradient></defs><path d="M5 12.5A3.5 3.5 0 0 1 8.5 9h7.8l3 3.2h12.2A3.5 3.5 0 0 1 35 15.7v15.8A3.5 3.5 0 0 1 31.5 35h-23A3.5 3.5 0 0 1 5 31.5z" fill="url(#g)"/></svg>')
+    const URL_ICON = 'data:image/svg+xml,' + encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 40 40"><defs><linearGradient id="g" x1="0" y1="0" x2="1" y2="1"><stop offset="0%" stop-color="#38BDF8"/><stop offset="100%" stop-color="#2563EB"/></linearGradient></defs><circle cx="20" cy="20" r="17.5" fill="url(#g)"/><path d="M14.5 25.5L25.5 14.5M17 14.5h8.5V23" fill="none" stroke="#fff" stroke-width="2.8" stroke-linecap="round" stroke-linejoin="round"/></svg>')
+
     let state = null
     let activeTab = 'plugins'
+    let selectedPluginId = null
     let filterText = ''
+    let snackTimer = null
 
     function syncTheme() {
       document.documentElement.dataset.theme = utools.isDarkColors() ? 'dark' : 'light'
@@ -455,9 +1122,10 @@
 
     function flash(text) {
       const el = document.getElementById('msg')
+      clearTimeout(snackTimer)
       el.textContent = text
       el.hidden = !text
-      if (text) setTimeout(() => { if (el.textContent === text) el.hidden = true }, 3200)
+      if (text) snackTimer = setTimeout(() => { el.hidden = true }, 2800)
     }
 
     function formatBytes(bytes) {
@@ -475,14 +1143,199 @@
       }
     }
 
+    function renderPluginDetail(p) {
+      const detail = document.getElementById('plugin-detail')
+      if (!p) {
+        detail.innerHTML = '<div class="empty-tip" style="margin:auto;">选择左侧插件查看详情与指令</div>'
+        return
+      }
+      detail.replaceChildren()
+
+      // Header (60x60 logo + name/version/description + pill launch button)
+      const head = document.createElement('div')
+      head.className = 'installed-view-header'
+
+      const logoWrap = document.createElement('div')
+      logoWrap.className = 'installed-view-logo'
+      const img = document.createElement('img')
+      img.src = p.iconUrl || DEFAULT_PLUGIN_ICON
+      img.alt = ''
+      logoWrap.append(img)
+
+      const info = document.createElement('div')
+      info.className = 'installed-view-info'
+      const titleRow = document.createElement('div')
+      titleRow.className = 'installed-view-title'
+      titleRow.textContent = p.name
+      if (p.version) {
+        const ver = document.createElement('span')
+        ver.className = 'installed-view-ver'
+        ver.textContent = `v${p.version}`
+        titleRow.append(ver)
+      }
+      if (p.isBuiltin) {
+        const b = document.createElement('span')
+        b.className = 'pill'
+        b.textContent = '内置'
+        titleRow.append(b)
+      }
+      if (p.runningMode === 'background') {
+        const b = document.createElement('span')
+        b.className = 'pill ok'
+        b.textContent = '后台驻留'
+        titleRow.append(b)
+      } else if (p.runningMode === 'detach') {
+        const b = document.createElement('span')
+        b.className = 'pill tool'
+        b.textContent = '独立窗口'
+        titleRow.append(b)
+      }
+      const desc = document.createElement('div')
+      desc.className = 'installed-view-desc'
+      desc.textContent = p.description || p.root
+      info.append(titleRow, desc)
+
+      head.append(logoWrap, info)
+      if (p.features.length && !p.isManager && !p.disabled) {
+        const openBtn = document.createElement('button')
+        openBtn.className = 'btn primary'
+        openBtn.textContent = '打开'
+        openBtn.onclick = () => window.orbitManager.openPlugin(p.id, p.features[0].code)
+        head.append(openBtn)
+      }
+      detail.append(head)
+
+      // Handle buttons strip (.installed-view-handle-btns)
+      const bar = document.createElement('div')
+      bar.className = 'installed-view-handle-btns'
+      const leftSwitches = document.createElement('div')
+      leftSwitches.className = 'btn-group'
+      leftSwitches.style.gap = '14px'
+
+      if (!p.isManager) {
+        const mkSwitch = (label, checked, onChange) => {
+          const wrap = document.createElement('label')
+          wrap.className = 'inline-switch'
+          const inp = document.createElement('input')
+          inp.type = 'checkbox'
+          inp.className = 'u-switch'
+          inp.checked = checked
+          inp.onchange = () => onChange(inp.checked)
+          wrap.append(inp, document.createTextNode(label))
+          return wrap
+        }
+        leftSwitches.append(
+          mkSwitch('启用', !p.disabled, async v => {
+            await window.orbitManager.togglePluginEnabled(p.id, v)
+            flash(`${v ? '已启用' : '已禁用'}「${p.name}」`)
+            await refresh()
+          }),
+          mkSwitch('后台保活', p.keepAlive !== false, async v => {
+            await window.orbitManager.togglePluginKeepAlive(p.id, v)
+            await refresh()
+          }),
+          mkSwitch('自动分离', Boolean(p.autoDetach), async v => {
+            await window.orbitManager.togglePluginAutoDetach(p.id, v)
+            flash(`${v ? '已开启' : '已关闭'}「${p.name}」自动分离窗口`)
+            await refresh()
+          })
+        )
+      }
+
+      const rightBtns = document.createElement('div')
+      rightBtns.className = 'btn-group'
+      if (p.runningMode === 'background' || p.runningMode === 'detach') {
+        const killBtn = document.createElement('button')
+        killBtn.className = 'btn sm danger'
+        killBtn.textContent = '结束运行'
+        killBtn.onclick = async () => {
+          await window.orbitManager.killPlugin(p.id)
+          flash(`已结束「${p.name}」进程`)
+          await refresh()
+        }
+        rightBtns.append(killBtn)
+      }
+      const dirBtn = document.createElement('button')
+      dirBtn.className = 'btn sm soft'
+      dirBtn.textContent = '打开目录'
+      dirBtn.onclick = () => window.orbitManager.openFolder(p.root)
+      rightBtns.append(dirBtn)
+
+      if (!p.isBuiltin) {
+        const delBtn = document.createElement('button')
+        delBtn.className = 'btn sm danger'
+        delBtn.textContent = '卸载移除'
+        delBtn.onclick = async () => {
+          await window.orbitManager.removePlugin(p.manifest)
+          selectedPluginId = null
+          flash(`已移除插件「${p.name}」`)
+          await refresh()
+        }
+        rightBtns.append(delBtn)
+      }
+
+      bar.append(leftSwitches, rightBtns)
+      detail.append(bar)
+
+      // Feature & Command chips body (.installed-view-body)
+      const body = document.createElement('div')
+      body.className = 'installed-view-body'
+
+      for (const f of p.features) {
+        const blk = document.createElement('div')
+        blk.className = 'feature-block'
+        const exp = document.createElement('div')
+        exp.className = 'feature-explain'
+        exp.textContent = f.explain || f.label
+        const cmds = document.createElement('div')
+        cmds.className = 'feature-cmds'
+        for (const c of f.commands) {
+          const chip = document.createElement('button')
+          chip.type = 'button'
+          chip.className = 'cmd-chip'
+          chip.textContent = c
+          if (!p.isManager && !p.disabled) {
+            chip.title = `点击立即打开「${c}」`
+            chip.onclick = () => window.orbitManager.openPlugin(p.id, f.code)
+          }
+          cmds.append(chip)
+        }
+        for (const m of f.matchers) {
+          const chip = document.createElement('span')
+          chip.className = 'cmd-chip matcher'
+          chip.textContent = m
+          cmds.append(chip)
+        }
+        blk.append(exp, cmds)
+        body.append(blk)
+      }
+
+      if (p.tools?.length) {
+        const blk = document.createElement('div')
+        blk.className = 'feature-block'
+        const exp = document.createElement('div')
+        exp.className = 'feature-explain'
+        exp.textContent = 'AI Agent 工具 (MCP)'
+        const cmds = document.createElement('div')
+        cmds.className = 'feature-cmds'
+        for (const t of p.tools) {
+          const chip = document.createElement('span')
+          chip.className = 'cmd-chip tool'
+          chip.textContent = t
+          cmds.append(chip)
+        }
+        blk.append(exp, cmds)
+        body.append(blk)
+      }
+
+      detail.append(body)
+    }
+
     function renderPlugins() {
       const running = (state?.runningPlugins || []).filter(r => r.mode !== 'active')
       const banner = document.getElementById('running-banner')
       if (running.length) {
-        const bgCount = running.filter(r => r.mode === 'background').length
-        const detCount = running.filter(r => r.mode === 'detach').length
-        document.getElementById('running-text').textContent =
-          `当前有 ${bgCount} 个后台驻留插件${detCount ? `、${detCount} 个分离窗口` : ''}正在运行（${running.map(r => r.pluginName).join('、')}）`
+        document.getElementById('running-text').textContent = `${running.length} 个运行中`
         banner.hidden = false
       } else {
         banner.hidden = true
@@ -495,202 +1348,85 @@
         return `${p.name} ${p.description} ${p.features.map(f => f.commands.join(' ')).join(' ')}`.toLocaleLowerCase().includes(term)
       })
 
+      if (!list.length) {
+        box.innerHTML = '<div class="empty-tip">暂无匹配插件</div>'
+        renderPluginDetail(null)
+        return
+      }
+      if (!selectedPluginId || !list.some(p => p.id === selectedPluginId)) {
+        selectedPluginId = list[0].id
+      }
+
       box.replaceChildren(...list.map(p => {
-        const card = document.createElement('div')
-        card.className = `card${p.disabled ? ' disabled' : ''}`
-
-        const head = document.createElement('div')
-        head.className = 'plugin-head'
+        const row = document.createElement('div')
+        row.className = `installed-item${p.id === selectedPluginId ? ' selected' : ''}${p.disabled ? ' disabled' : ''}`
         const logo = document.createElement('div')
-        logo.className = 'plugin-logo'
-        if (p.iconUrl) {
-          const img = document.createElement('img')
-          img.src = p.iconUrl
-          logo.append(img)
-        } else {
-          logo.textContent = '◇'
-        }
+        logo.className = 'installed-item-logo'
+        const img = document.createElement('img')
+        img.src = p.iconUrl || DEFAULT_PLUGIN_ICON
+        img.alt = ''
+        logo.append(img)
 
-        const info = document.createElement('div')
-        info.className = 'plugin-info'
-        const title = document.createElement('div')
-        title.className = 'plugin-title'
-        title.textContent = p.name
-        if (p.version) {
-          const ver = document.createElement('span')
-          ver.className = 'plugin-ver'
-          ver.textContent = `v${p.version}${p.isBuiltin ? ' · 内置' : ''}`
-          title.append(ver)
-        }
-        if (p.disabled) {
-          const badge = document.createElement('span')
-          badge.className = 'pill warn'
-          badge.textContent = '已禁用'
-          title.append(badge)
-        } else if (p.runningMode === 'background') {
-          const badge = document.createElement('span')
-          badge.className = 'pill ok'
-          badge.textContent = '后台驻留'
-          title.append(badge)
-        } else if (p.runningMode === 'detach') {
-          const badge = document.createElement('span')
-          badge.className = 'pill tool'
-          badge.textContent = '独立窗口'
-          title.append(badge)
-        }
+        const name = document.createElement('div')
+        name.className = 'installed-item-name'
+        name.textContent = p.name
 
-        const desc = document.createElement('div')
-        desc.className = 'plugin-desc'
-        desc.textContent = p.description || p.root
-        info.append(title, desc)
-
-        const actions = document.createElement('div')
-        actions.className = 'btn-group'
-
-        if (!p.isManager) {
-          const enLabel = document.createElement('label')
-          enLabel.className = 'inline-switch'
-          enLabel.title = '启用或停用此插件'
-          const enBox = document.createElement('input')
-          enBox.type = 'checkbox'
-          enBox.checked = !p.disabled
-          enBox.onchange = async () => {
-            await window.orbitManager.togglePluginEnabled(p.id, enBox.checked)
-            flash(`${enBox.checked ? '已启用' : '已禁用'}插件「${p.name}」`)
-            await refresh()
-          }
-          enLabel.append(enBox, document.createTextNode('启用'))
-          actions.append(enLabel)
-
-          const kaLabel = document.createElement('label')
-          kaLabel.className = 'inline-switch'
-          kaLabel.title = '退出后是否后台驻留保活'
-          const kaBox = document.createElement('input')
-          kaBox.type = 'checkbox'
-          kaBox.checked = p.keepAlive !== false
-          kaBox.onchange = async () => {
-            await window.orbitManager.togglePluginKeepAlive(p.id, kaBox.checked)
-            await refresh()
-          }
-          kaLabel.append(kaBox, document.createTextNode('保活'))
-          actions.append(kaLabel)
-
-          const adLabel = document.createElement('label')
-          adLabel.className = 'inline-switch'
-          adLabel.title = '打开此插件时自动分离为独立窗口'
-          const adBox = document.createElement('input')
-          adBox.type = 'checkbox'
-          adBox.checked = Boolean(p.autoDetach)
-          adBox.onchange = async () => {
-            await window.orbitManager.togglePluginAutoDetach(p.id, adBox.checked)
-            flash(`${adBox.checked ? '已开启' : '已关闭'}「${p.name}」自动分离窗口`)
-            await refresh()
-          }
-          adLabel.append(adBox, document.createTextNode('自动分离'))
-          actions.append(adLabel)
-        }
-
+        row.append(logo, name)
         if (p.runningMode === 'background' || p.runningMode === 'detach') {
-          const killBtn = document.createElement('button')
-          killBtn.className = 'btn sm danger'
-          killBtn.textContent = '结束'
-          killBtn.onclick = async () => {
-            await window.orbitManager.killPlugin(p.id)
-            flash(`已结束「${p.name}」进程`)
-            await refresh()
-          }
-          actions.append(killBtn)
+          const dot = document.createElement('span')
+          dot.className = 'running-dot'
+          dot.title = p.runningMode === 'detach' ? '独立窗口运行中' : '后台驻留运行中'
+          row.append(dot)
         }
-
-        if (p.features.length && !p.isManager && !p.disabled) {
-          const openBtn = document.createElement('button')
-          openBtn.className = 'btn sm'
-          openBtn.textContent = '打开'
-          openBtn.onclick = () => window.orbitManager.openPlugin(p.id, p.features[0].code)
-          actions.append(openBtn)
+        row.onclick = () => {
+          selectedPluginId = p.id
+          renderPlugins()
         }
-
-        const dirBtn = document.createElement('button')
-        dirBtn.className = 'btn sm'
-        dirBtn.textContent = '目录'
-        dirBtn.onclick = () => window.orbitManager.openFolder(p.root)
-        actions.append(dirBtn)
-
-        if (!p.isBuiltin) {
-          const delBtn = document.createElement('button')
-          delBtn.className = 'btn sm danger'
-          delBtn.textContent = '移除'
-          delBtn.onclick = async () => {
-            await window.orbitManager.removePlugin(p.manifest)
-            flash(`已移除插件「${p.name}」`)
-            await refresh()
-          }
-          actions.append(delBtn)
-        }
-
-        head.append(logo, info, actions)
-        card.append(head)
-
-        const pills = document.createElement('div')
-        pills.className = 'pills'
-        for (const f of p.features) {
-          for (const c of f.commands) {
-            const pill = document.createElement('span')
-            pill.className = 'pill'
-            pill.textContent = c
-            pills.append(pill)
-          }
-          for (const m of f.matchers) {
-            const pill = document.createElement('span')
-            pill.className = 'pill'
-            pill.textContent = m
-            pills.append(pill)
-          }
-        }
-        for (const t of p.tools || []) {
-          const pill = document.createElement('span')
-          pill.className = 'pill tool'
-          pill.textContent = `tool: ${t}`
-          pills.append(pill)
-        }
-        if (pills.childElementCount) card.append(pills)
-        return card
+        return row
       }))
+
+      renderPluginDetail(list.find(p => p.id === selectedPluginId) || list[0])
     }
 
     function renderLocalOpen() {
       const box = document.getElementById('localopen-list')
       const items = state?.localOpen || []
       if (!items.length) {
-        box.innerHTML = '<div class="empty-tip">暂无「本地启动」项。可点击上方按钮添加，或直接将文件/文件夹拖入主搜索框选择加入。</div>'
+        box.innerHTML = '<div class="empty-tip">暂无「本地启动」项。可点击上方添加，或直接将文件/文件夹拖入主搜索框。</div>'
         return
       }
       box.replaceChildren(...items.map(item => {
-        const card = document.createElement('div')
-        card.className = 'card'
         const row = document.createElement('div')
-        row.className = 'plugin-head'
+        row.className = 'localopen-item'
+        const ico = document.createElement('div')
+        ico.className = 'localopen-icon'
+        const img = document.createElement('img')
+        img.src = item.isUrl ? URL_ICON : FOLDER_ICON
+        img.width = 28
+        img.height = 28
+        ico.append(img)
+
         const info = document.createElement('div')
-        info.className = 'plugin-info'
-        const title = document.createElement('div')
-        title.className = 'plugin-title'
-        title.textContent = item.name
+        info.className = 'localopen-info'
+        const name = document.createElement('div')
+        name.className = 'localopen-name'
+        name.textContent = item.name
         if (item.keywords?.length) {
           const kw = document.createElement('span')
           kw.className = 'pill'
           kw.textContent = item.keywords.join(' / ')
-          title.append(kw)
+          name.append(kw)
         }
-        const desc = document.createElement('div')
-        desc.className = 'plugin-desc'
-        desc.textContent = item.target
-        info.append(title, desc)
+        const pth = document.createElement('div')
+        pth.className = 'localopen-path'
+        pth.textContent = item.target
+        info.append(name, pth)
 
         const acts = document.createElement('div')
         acts.className = 'btn-group'
         if (!item.isUrl) {
           const openBtn = document.createElement('button')
-          openBtn.className = 'btn sm'
+          openBtn.className = 'btn sm soft'
           openBtn.textContent = '打开'
           openBtn.onclick = () => window.orbitManager.openFolder(item.target)
           acts.append(openBtn)
@@ -704,9 +1440,8 @@
           await refresh()
         }
         acts.append(rmBtn)
-        row.append(info, acts)
-        card.append(row)
-        return card
+        row.append(ico, info, acts)
+        return row
       }))
     }
 
@@ -724,32 +1459,41 @@
       const box = document.getElementById('shortcut-list')
       const list = state?.shortcuts || []
       if (!list.length) {
-        box.innerHTML = '<div class="empty-tip">尚未配置自定义全局快捷键。可在上方为任意插件指令或 clear 绑定快捷键。</div>'
+        box.innerHTML = '<div class="empty-tip">尚未配置自定义全局快捷键。可在上方为任意插件指令绑定快捷键。</div>'
         return
       }
       box.replaceChildren(...list.map(sc => {
-        const card = document.createElement('div')
-        card.className = 'card'
         const row = document.createElement('div')
-        row.className = 'plugin-head'
-        const info = document.createElement('div')
-        info.className = 'plugin-info'
-        const title = document.createElement('div')
-        title.className = 'plugin-title'
-        title.textContent = sc.accelerator
+        row.className = 'shortcut-row'
+
+        const colKey = document.createElement('div')
+        colKey.style.width = '158px'
+        const kc = document.createElement('span')
+        kc.className = 'keycap'
+        kc.textContent = sc.accelerator
+        colKey.append(kc)
+
+        const colLabel = document.createElement('div')
+        colLabel.style.flex = '1'
+        colLabel.style.minWidth = '0'
+        colLabel.style.overflow = 'hidden'
+        colLabel.style.textOverflow = 'ellipsis'
+        colLabel.style.whiteSpace = 'nowrap'
+        colLabel.textContent = sc.label
+
+        const colStatus = document.createElement('div')
+        colStatus.style.width = '78px'
         const status = document.createElement('span')
         status.className = `pill ${sc.active ? 'ok' : 'warn'}`
-        status.textContent = sc.enabled === false ? '已暂停' : sc.active ? '已生效' : '冲突/未注册'
-        title.append(status)
-        const desc = document.createElement('div')
-        desc.className = 'plugin-desc'
-        desc.textContent = `触发目标：${sc.label}`
-        info.append(title, desc)
+        status.textContent = sc.enabled === false ? '已暂停' : sc.active ? '生效中' : '冲突'
+        colStatus.append(status)
 
-        const acts = document.createElement('div')
-        acts.className = 'btn-group'
+        const colAct = document.createElement('div')
+        colAct.className = 'btn-group'
+        colAct.style.justifyContent = 'flex-end'
         const toggle = document.createElement('input')
         toggle.type = 'checkbox'
+        toggle.className = 'u-switch'
         toggle.checked = sc.enabled !== false
         toggle.onchange = async () => {
           await window.orbitManager.upsertShortcut({ ...sc, enabled: toggle.checked })
@@ -763,10 +1507,9 @@
           flash(`已移除快捷键 ${sc.accelerator}`)
           await refresh()
         }
-        acts.append(toggle, rm)
-        row.append(info, acts)
-        card.append(row)
-        return card
+        colAct.append(toggle, rm)
+        row.append(colKey, colLabel, colStatus, colAct)
+        return row
       }))
     }
 
@@ -787,7 +1530,7 @@
       const listEl = document.getElementById('sp-pin-list')
       const pins = state.superPanelPins || []
       if (!pins.length) {
-        listEl.innerHTML = '<div class="empty-tip" style="padding:12px 0;">未固定自定义项（超级面板将自动显示匹配插件与常用快捷指令）。</div>'
+        listEl.innerHTML = '<div class="empty-tip" style="padding:14px 0;">未固定自定义项（超级面板将自动展示匹配插件与常用指令）。</div>'
         return
       }
       listEl.replaceChildren(...pins.map(p => {
@@ -809,6 +1552,15 @@
 
     function renderData() {
       if (!state) return
+      let totalDocs = 0
+      let totalBytes = 0
+      for (const p of state.plugins || []) {
+        totalDocs += p.dbStats?.docCount || 0
+        totalBytes += p.dbStats?.bytes || 0
+      }
+      document.getElementById('stat-db-docs').textContent = String(totalDocs)
+      document.getElementById('stat-db-clip').textContent = String(state.clipboardCount || 0)
+      document.getElementById('stat-db-size').textContent = formatBytes(totalBytes)
       document.getElementById('data-dir').textContent = state.userDataPath || ''
       document.getElementById('data-clip-sub').textContent = `当前共 ${state.clipboardCount || 0} 条记录`
       document.getElementById('data-usage-sub').textContent = `当前共 ${state.usageCount || 0} 条使用频率记录`
@@ -816,42 +1568,50 @@
       const box = document.getElementById('data-plugin-list')
       box.replaceChildren(...(state.plugins || []).map(p => {
         const s = p.dbStats || { docCount: 0, kvCount: 0, attachmentCount: 0, bytes: 0 }
-        const card = document.createElement('div')
-        card.className = 'card'
         const row = document.createElement('div')
-        row.className = 'plugin-head'
+        row.className = 'localopen-item'
+        const ico = document.createElement('div')
+        ico.className = 'localopen-icon'
+        const img = document.createElement('img')
+        img.src = p.iconUrl || DEFAULT_PLUGIN_ICON
+        img.width = 28
+        img.height = 28
+        img.style.borderRadius = '6px'
+        ico.append(img)
+
         const info = document.createElement('div')
-        info.className = 'plugin-info'
-        const title = document.createElement('div')
-        title.className = 'plugin-title'
-        title.textContent = p.name
+        info.className = 'localopen-info'
+        const name = document.createElement('div')
+        name.className = 'localopen-name'
+        name.textContent = p.name
         const sizePill = document.createElement('span')
         sizePill.className = 'pill'
         sizePill.textContent = formatBytes(s.bytes)
-        title.append(sizePill)
-        const desc = document.createElement('div')
-        desc.className = 'plugin-desc'
-        desc.textContent = `文档 ${s.docCount} 条 · KV 存储 ${s.kvCount} 项 · 附件 ${s.attachmentCount} 个`
-        info.append(title, desc)
+        name.append(sizePill)
+        const sub = document.createElement('div')
+        sub.className = 'localopen-path'
+        sub.textContent = `文档 ${s.docCount} 条 · KV 存储 ${s.kvCount} 项 · 附件 ${s.attachmentCount} 个`
+        info.append(name, sub)
 
         const clr = document.createElement('button')
         clr.className = 'btn sm danger'
-        clr.textContent = '清空数据'
+        clr.textContent = '清空'
         clr.disabled = s.docCount === 0 && s.kvCount === 0 && s.attachmentCount === 0
         clr.onclick = async () => {
           await window.orbitManager.clearPluginData(p.id)
           flash(`已清空「${p.name}」本地数据库`)
           await refresh()
         }
-        row.append(info, clr)
-        card.append(row)
-        return card
+        row.append(ico, info, clr)
+        return row
       }))
     }
 
     function renderSettings() {
       if (!state) return
-      document.getElementById('pref-theme').value = state.prefs.theme || 'system'
+      const themeVal = state.prefs.theme || 'system'
+      document.getElementById('pref-theme').value = themeVal
+      document.querySelectorAll('#theme-seg .seg-btn').forEach(b => b.classList.toggle('active', b.dataset.val === themeVal))
       document.getElementById('pref-hotkey').value = state.prefs.hotkey || 'Alt+Space'
       document.getElementById('hotkey-hint').textContent = `当前生效：${state.shortcut || '未注册'}`
       document.getElementById('pref-placeholder').value = state.prefs.placeholder || 'Hi, Orbit'
@@ -860,8 +1620,8 @@
       const hiddenUntil = Number(state.prefs.floatBallHiddenUntil || 0)
       const remMin = hiddenUntil > Date.now() ? Math.ceil((hiddenUntil - Date.now()) / 60000) : 0
       document.getElementById('floatball-sub').textContent = remMin
-        ? `当前已临时隐藏，约 ${remMin} 分钟后自动恢复显示`
-        : '在桌面显示可拖拽悬浮球，支持拖拽文件与隐藏 30 分钟后自动恢复'
+        ? `当前已临时隐藏，约 ${remMin} 分钟后自动恢复`
+        : '支持拖拽文件与右键临时隐藏 30 分钟后自动恢复'
       document.getElementById('pref-keepalive').checked = state.prefs.keepPluginsAlive !== false
       document.getElementById('pref-autopaste').value = String(state.prefs.autoPasteSeconds ?? 0)
       document.getElementById('pref-login').checked = Boolean(state.prefs.launchAtLogin)
@@ -871,11 +1631,11 @@
       const badge = document.getElementById('native-badge')
       const hint = document.getElementById('native-hint')
       if (ni.available) {
-        badge.textContent = `Rust v${ni.version} · 已启用`
+        badge.textContent = `Rust v${ni.version}`
         hint.textContent = `${ni.platform}/${ni.arch} · 拼音搜索 / 自动粘贴 / 键鼠模拟 / 图标提取`
       } else {
         badge.textContent = 'JS 兼容模式'
-        hint.textContent = '未检测到编译后的 Rust .node 模块，已自动降级为纯 JS 模式'
+        hint.textContent = '未检测到 Rust .node 原生模块，已自动降级运行'
       }
     }
 
@@ -887,51 +1647,50 @@
         const matchedFeatures = p.features.filter(f => !term || `${p.name} ${f.label} ${f.commands.join(' ')}`.toLocaleLowerCase().includes(term))
         if (!matchedFeatures.length && !p.tools.length) return document.createDocumentFragment()
         const card = document.createElement('div')
-        card.className = 'card'
+        card.className = 'u-card'
         const h = document.createElement('div')
-        h.className = 'plugin-title'
-        h.style.marginBottom = '6px'
-        h.textContent = `${p.name} (${p.features.length} 个功能${p.tools.length ? ` · ${p.tools.length} 个 AI 工具` : ''})`
+        h.style.display = 'flex'
+        h.style.alignItems = 'center'
+        h.style.gap = '9px'
+        h.style.marginBottom = '8px'
+        const img = document.createElement('img')
+        img.src = p.iconUrl || DEFAULT_PLUGIN_ICON
+        img.width = 22
+        img.height = 22
+        img.style.borderRadius = '5px'
+        const ttl = document.createElement('span')
+        ttl.className = 'u-card-title'
+        ttl.textContent = p.name
+        h.append(img, ttl)
         card.append(h)
 
         for (const f of matchedFeatures) {
           const line = document.createElement('div')
           line.className = 'feature-line'
           const left = document.createElement('div')
-          left.textContent = `${f.label}（${f.commands.concat(f.matchers).join(' / ')}）`
+          left.innerHTML = `<span style="font-weight:500;"></span> <span style="color:var(--muted);font-size:12px;"></span>`
+          left.children[0].textContent = f.label
+          left.children[1].textContent = f.commands.concat(f.matchers).join(' · ')
           const right = document.createElement('div')
           right.className = 'btn-group'
-
           if (!p.isManager) {
             const openBtn = document.createElement('button')
-            openBtn.className = 'btn sm'
+            openBtn.className = 'btn sm soft'
             openBtn.textContent = '打开'
             openBtn.onclick = () => window.orbitManager.openPlugin(p.id, f.code)
             right.append(openBtn)
           }
           const pinHome = document.createElement('button')
-          pinHome.className = 'btn sm'
+          pinHome.className = `btn sm ${f.pinnedHome ? 'primary' : 'soft'}`
           pinHome.textContent = f.pinnedHome ? '已固定首页' : '固定首页'
           pinHome.onclick = async () => { await window.orbitManager.toggleHomePin(f.id); await refresh() }
           const pinSp = document.createElement('button')
-          pinSp.className = 'btn sm'
-          pinSp.textContent = f.pinnedSuper ? '已在超级面板' : '固定超级面板'
+          pinSp.className = `btn sm ${f.pinnedSuper ? 'primary' : 'soft'}`
+          pinSp.textContent = f.pinnedSuper ? '已在超级面板' : '超级面板'
           pinSp.onclick = async () => { await window.orbitManager.toggleSuperPanelPin(f.id); await refresh() }
           right.append(pinHome, pinSp)
           line.append(left, right)
           card.append(line)
-        }
-
-        if (p.tools.length) {
-          const pills = document.createElement('div')
-          pills.className = 'pills'
-          for (const t of p.tools) {
-            const el = document.createElement('span')
-            el.className = 'pill tool'
-            el.textContent = `AI Tool · ${t}`
-            pills.append(el)
-          }
-          card.append(pills)
         }
         return card
       }))
@@ -948,37 +1707,44 @@
       const box = document.getElementById('schedule-list')
       const list = state?.schedules || []
       if (!list.length) {
-        box.innerHTML = '<div class="empty-tip">暂无定时任务。可在上方创建，或由插件通过 utools.requestSchedule() 注册。</div>'
+        box.innerHTML = '<div class="u-card"><div class="empty-tip" style="padding:16px 0;">暂无定时任务。可在上方创建，或由插件调用 utools.requestSchedule() 注册。</div></div>'
         return
       }
       box.replaceChildren(...list.map(s => {
         const card = document.createElement('div')
-        card.className = 'card'
-        const row = document.createElement('div')
-        row.className = 'plugin-head'
-        const info = document.createElement('div')
-        info.className = 'plugin-info'
-        const title = document.createElement('div')
-        title.className = 'plugin-title'
-        title.textContent = s.name
+        card.className = 'u-card'
+        const top = document.createElement('div')
+        top.style.display = 'flex'
+        top.style.alignItems = 'center'
+        top.style.justifyContent = 'space-between'
+        top.style.gap = '10px'
+
+        const left = document.createElement('div')
+        const ttl = document.createElement('div')
+        ttl.className = 'u-card-title'
+        ttl.style.display = 'flex'
+        ttl.style.alignItems = 'center'
+        ttl.style.gap = '8px'
+        ttl.textContent = s.name
         const rule = document.createElement('span')
-        rule.className = 'pill'
+        rule.className = 'pill tool'
         rule.textContent = s.cron ? `cron: ${s.cron}` : `每 ${s.intervalMinutes} 分钟`
-        title.append(rule)
-        const desc = document.createElement('div')
-        desc.className = 'plugin-desc'
+        ttl.append(rule)
+        const sub = document.createElement('div')
+        sub.className = 'pref-sub'
         const lastRun = s.lastRunAt ? new Date(s.lastRunAt).toLocaleString() : '尚未运行'
-        desc.textContent = `已执行 ${s.runCount || 0} 次 · 最近：${lastRun}${s.lastStatus ? ` (${s.lastStatus})` : ''}`
-        info.append(title, desc)
+        sub.textContent = `已执行 ${s.runCount || 0} 次 · 最近：${lastRun}${s.lastStatus ? ` (${s.lastStatus})` : ''}`
+        left.append(ttl, sub)
 
         const acts = document.createElement('div')
         acts.className = 'btn-group'
         const en = document.createElement('input')
         en.type = 'checkbox'
+        en.className = 'u-switch'
         en.checked = s.enabled !== false
         en.onchange = async () => { await window.orbitManager.upsertSchedule({ ...s, enabled: en.checked }); await refresh() }
         const runBtn = document.createElement('button')
-        runBtn.className = 'btn sm'
+        runBtn.className = 'btn sm soft'
         runBtn.textContent = '立即执行'
         runBtn.onclick = async () => {
           const r = await window.orbitManager.runSchedule(s.id)
@@ -990,8 +1756,8 @@
         rmBtn.textContent = '删除'
         rmBtn.onclick = async () => { await window.orbitManager.removeSchedule(s.id); await refresh() }
         acts.append(en, runBtn, rmBtn)
-        row.append(info, acts)
-        card.append(row)
+        top.append(left, acts)
+        card.append(top)
         return card
       }))
     }
@@ -1001,6 +1767,7 @@
       const st = state.mcpStatus || {}
       document.getElementById('pref-mcp-enabled').checked = Boolean(state.prefs.mcpEnabled)
       document.getElementById('pref-mcp-port').value = String(state.prefs.mcpPort || 33128)
+      document.getElementById('mcp-dot').classList.toggle('online', Boolean(st.running))
       document.getElementById('mcp-status-sub').textContent = st.running
         ? `运行中：${st.endpoint}（已处理 ${st.requestCount || 0} 次请求）`
         : st.lastError
@@ -1008,18 +1775,23 @@
           : '未启动 · 仅监听 127.0.0.1 本地回环地址'
 
       const box = document.getElementById('mcp-tools-list')
-      box.replaceChildren(...(state.mcpTools || []).map(t => {
-        const pill = document.createElement('span')
-        pill.className = 'pill tool'
-        pill.title = t.description || t.name
-        pill.textContent = t.name
-        return pill
-      }))
+      const tools = state.mcpTools || []
+      if (!tools.length) {
+        box.innerHTML = '<span class="pref-sub">当前暂无插件注册 MCP 工具</span>'
+      } else {
+        box.replaceChildren(...tools.map(t => {
+          const pill = document.createElement('span')
+          pill.className = 'pill tool'
+          pill.title = t.description || t.name
+          pill.textContent = t.name
+          return pill
+        }))
+      }
 
       const aiBox = document.getElementById('ai-model-list')
       const models = state.aiModels || []
       if (!models.length) {
-        aiBox.innerHTML = '<div class="empty-tip" style="padding:10px 0;">尚未添加 AI 模型。添加后插件可通过 utools.allAiModels() 与 utools.ai() 直接调用。</div>'
+        aiBox.innerHTML = '<div class="empty-tip" style="padding:12px 0;">尚未添加 AI 模型。添加后插件可通过 utools.allAiModels() 与 utools.ai() 调用。</div>'
       } else {
         aiBox.replaceChildren(...models.map(m => {
           const line = document.createElement('div')
@@ -1040,13 +1812,15 @@
       state = await window.orbitManager.getState()
       syncTheme()
       const engineLabel = state.nativeInfo?.available ? `Rust Core v${state.nativeInfo.version}` : 'JS Mode'
-      document.getElementById('meta').textContent = `Orbit v${state.appVersion}\n${engineLabel}\n${state.appCount} 应用 · ${state.plugins.length} 插件`
+      document.getElementById('meta').textContent = `Orbit v${state.appVersion} · ${engineLabel}\n${state.appCount} 应用 · ${state.plugins.length} 插件`
       document.getElementById('cnt-plugins').textContent = String(state.plugins.length)
       document.getElementById('cnt-localopen').textContent = String(state.localOpen.length)
       document.getElementById('cnt-shortcuts').textContent = String(state.shortcuts.length)
       document.getElementById('cnt-superpanel').textContent = String(state.superPanelPins.length)
       document.getElementById('cnt-schedules').textContent = String((state.schedules || []).length)
-      document.getElementById('cnt-mcp').textContent = state.mcpStatus?.running ? '开' : '关'
+      const mcpEl = document.getElementById('cnt-mcp')
+      mcpEl.textContent = state.mcpStatus?.running ? '开' : '关'
+      mcpEl.classList.toggle('on', Boolean(state.mcpStatus?.running))
       renderPlugins()
       renderLocalOpen()
       renderShortcuts()
@@ -1060,13 +1834,26 @@
 
     document.querySelectorAll('.nav-btn').forEach(b => b.addEventListener('click', () => switchTab(b.dataset.tab)))
 
+    document.querySelectorAll('#theme-seg .seg-btn').forEach(b => {
+      b.addEventListener('click', async () => {
+        await window.orbitManager.updatePrefs({ theme: b.dataset.val })
+        await refresh()
+      })
+    })
+    document.querySelectorAll('.hotkey-chip').forEach(b => {
+      b.addEventListener('click', async () => {
+        const res = await window.orbitManager.updatePrefs({ hotkey: b.dataset.hk })
+        flash(`主快捷键已切换为：${res.shortcut || b.dataset.hk}`)
+        await refresh()
+      })
+    })
+
     document.getElementById('btn-import-file').addEventListener('click', async () => {
       try {
         const res = await window.orbitManager.importFile()
         if (res && !res.canceled) { flash(`已导入插件「${res.name}」`); await refresh() }
       } catch (e) { flash(e.message) }
     })
-
     document.getElementById('btn-import-dir').addEventListener('click', async () => {
       try {
         const res = await window.orbitManager.importDir()
@@ -1076,7 +1863,6 @@
         }
       } catch (e) { flash(e.message) }
     })
-
     document.getElementById('btn-clear-bg').addEventListener('click', async () => {
       const n = await window.orbitManager.clearBackground(false)
       flash(n ? `已清理 ${n} 个后台驻留插件` : '无后台驻留插件')
@@ -1087,7 +1873,6 @@
       flash(n ? `已结束 ${n} 个运行中插件` : '无运行中插件')
       await refresh()
     })
-
     document.getElementById('btn-pick-file').addEventListener('click', async () => {
       const res = await window.orbitManager.pickLocalOpen('file')
       if (res && !res.canceled) { flash(`已添加「${res.name}」到本地启动`); await refresh() }
@@ -1111,8 +1896,6 @@
         await refresh()
       }
     })
-
-    // Key recorder for shortcut input
     document.getElementById('sc-accel').addEventListener('keydown', e => {
       if (['Control', 'Shift', 'Alt', 'Meta'].includes(e.key)) return
       if (!e.ctrlKey && !e.metaKey && !e.altKey) return
@@ -1138,7 +1921,6 @@
         await refresh()
       }
     })
-
     document.getElementById('btn-preview-sp').addEventListener('click', () => window.orbitManager.previewSuperPanel())
     document.getElementById('pref-sp-enabled').addEventListener('change', async e => {
       await window.orbitManager.updatePrefs({ superPanelEnabled: e.target.checked })
@@ -1155,7 +1937,6 @@
       await window.orbitManager.toggleSuperPanelPin(id)
       await refresh()
     })
-
     document.getElementById('btn-open-userdata').addEventListener('click', () => {
       if (state?.userDataPath) window.orbitManager.openFolder(state.userDataPath)
     })
@@ -1169,7 +1950,6 @@
       flash('已重置搜索频率与最近使用记录')
       await refresh()
     })
-
     document.getElementById('pref-theme').addEventListener('change', async e => {
       await window.orbitManager.updatePrefs({ theme: e.target.value })
       await refresh()
@@ -1218,7 +1998,6 @@
       flash('悬浮球已临时隐藏，30 分钟后自动恢复')
       await refresh()
     })
-
     document.getElementById('btn-add-sch').addEventListener('click', async () => {
       const name = document.getElementById('sch-name').value.trim()
       const targetId = document.getElementById('sch-target').value
@@ -1237,7 +2016,6 @@
         await refresh()
       } catch (e) { flash(e.message) }
     })
-
     document.getElementById('pref-mcp-enabled').addEventListener('change', async e => {
       const port = Number(document.getElementById('pref-mcp-port').value.trim()) || 33128
       const res = await window.orbitManager.updatePrefs({ mcpEnabled: e.target.checked, mcpPort: port })
@@ -1256,13 +2034,7 @@
     })
     document.getElementById('btn-copy-mcp-cfg').addEventListener('click', () => {
       const port = state?.prefs?.mcpPort || 33128
-      const cfg = JSON.stringify({
-        mcpServers: {
-          orbit: {
-            url: `http://127.0.0.1:${port}/mcp`
-          }
-        }
-      }, null, 2)
+      const cfg = JSON.stringify({ mcpServers: { orbit: { url: `http://127.0.0.1:${port}/mcp` } } }, null, 2)
       utools.copyText(cfg)
       flash('已复制 MCP 客户端 JSON 配置到剪贴板')
     })

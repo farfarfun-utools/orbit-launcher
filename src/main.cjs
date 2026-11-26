@@ -124,23 +124,34 @@ function isAcrylicActive() {
 
 function getGlassWindowOptions() {
   if (!isAcrylicActive()) {
-    return { backgroundColor: getWindowBg() }
+    return {
+      roundedCorners: true,
+      hasShadow: true,
+      backgroundColor: getWindowBg()
+    }
   }
   if (process.platform === 'darwin') {
     return {
-      transparent: true,
       vibrancy: 'under-window',
       visualEffectState: 'active',
+      roundedCorners: true,
+      hasShadow: true,
       backgroundColor: '#00000000'
     }
   }
   if (process.platform === 'win32') {
     return {
       backgroundMaterial: 'acrylic',
+      roundedCorners: true,
+      hasShadow: true,
       backgroundColor: '#00000000'
     }
   }
-  return { backgroundColor: getWindowBg() }
+  return {
+    roundedCorners: true,
+    hasShadow: true,
+    backgroundColor: getWindowBg()
+  }
 }
 
 function applyThemeEverywhere() {
@@ -159,7 +170,7 @@ function applyThemeEverywhere() {
   }
   if (superPanelWin && !superPanelWin.isDestroyed()) {
     superPanelWin.setBackgroundColor(bg)
-    superPanelWin.webContents.send('superpanel:theme', dark)
+    superPanelWin.webContents.send('superpanel:theme', { dark, acrylic })
   }
   if (floatBallWin && !floatBallWin.isDestroyed()) {
     floatBallWin.webContents.send('floatball:theme', dark)
@@ -1402,7 +1413,9 @@ async function showSuperPanel() {
   const h = sp.getBounds().height || 240
   const x = Math.max(workArea.x + 8, Math.min(cursor.x - Math.round(w / 2), workArea.x + workArea.width - w - 8))
   const y = Math.max(workArea.y + 8, Math.min(cursor.y + 12, workArea.y + workArea.height - h - 8))
-  sp.setBackgroundColor(getWindowBg())
+  const acrylic = isAcrylicActive()
+  payload.acrylic = acrylic
+  sp.setBackgroundColor(acrylic ? '#00000000' : getWindowBg())
   sp.setBounds({ x, y, width: w, height: h })
   sp.webContents.send('superpanel:show', payload)
   sp.show()

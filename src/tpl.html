@@ -4,25 +4,28 @@
   <meta charset="utf-8">
   <title>Orbit Template Plugin</title>
   <style>
+    /* Pixel-accurate uTools 8.0.2 Template Plugin Host (dist/tpl/index.js) */
     :root {
-      --bg: #f4f4f4;
+      --bg: #ffffff;
       --fg: #212121;
       --muted: rgba(0, 0, 0, 0.5);
+      --selected: #dee2e6;
       --hover: rgba(0, 0, 0, 0.04);
-      --active: #d7d7d7;
-      --border: rgba(0, 0, 0, 0.08);
-      --accent: #f18325;
-      --doc-bg: #ffffff;
+      --border: #eeeeee;
+      --mark: #F18325;
+      --idx-fg: #212121;
+      --scroll: #8e8e8e;
     }
     :root[data-theme="dark"] {
       --bg: #303133;
-      --fg: #e8e8e8;
-      --muted: #aaaaaa;
+      --fg: #f6f6f6;
+      --muted: #bbbbbb;
+      --selected: #515151;
       --hover: rgba(255, 255, 255, 0.05);
-      --active: #575757;
       --border: rgba(255, 255, 255, 0.08);
-      --accent: #f18325;
-      --doc-bg: #262729;
+      --mark: #FFA726;
+      --idx-fg: #cccccc;
+      --scroll: #666666;
     }
     * { box-sizing: border-box; }
     [hidden] { display: none !important; }
@@ -34,109 +37,156 @@
       overflow: hidden;
       background: var(--bg);
       color: var(--fg);
-      font-family: system-ui, "PingFang SC", "Helvetica Neue", "Microsoft Yahei", sans-serif;
+      font-family: system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "PingFang SC", "Helvetica Neue", Arial, sans-serif;
+      -webkit-font-smoothing: antialiased;
+    }
+
+    /* Exact 48px List Template (.list) */
+    .list {
+      position: fixed;
+      inset: 0;
+      overflow-y: auto;
+      overflow-x: hidden;
       user-select: none;
     }
-    #list-view {
-      width: 100%;
-      height: 100%;
-      overflow-y: auto;
-    }
+    .list::-webkit-scrollbar { width: 2px; }
+    .list::-webkit-scrollbar-thumb { background-color: var(--scroll); }
     .list-item {
-      height: 54px;
-      padding: 0 14px;
       display: flex;
       align-items: center;
-      gap: 12px;
+      width: 100%;
+      height: 48px;
       cursor: pointer;
+      padding-right: 60px;
+      position: relative;
     }
     .list-item:hover { background: var(--hover); }
-    .list-item.active { background: var(--active); }
-    .item-icon {
-      width: 32px;
-      height: 32px;
-      border-radius: 6px;
-      object-fit: contain;
-      flex: 0 0 32px;
-      display: grid;
-      place-items: center;
-      background: rgba(128, 128, 128, 0.1);
-      font-size: 16px;
-      overflow: hidden;
-    }
-    .item-icon img { width: 32px; height: 32px; object-fit: contain; }
-    .item-body { flex: 1; min-width: 0; }
-    .item-title {
-      font-size: 15px;
-      line-height: 21px;
-      white-space: nowrap;
-      overflow: hidden;
-      text-overflow: ellipsis;
-    }
-    .item-desc {
-      font-size: 12px;
-      line-height: 18px;
-      color: var(--muted);
-      white-space: nowrap;
-      overflow: hidden;
-      text-overflow: ellipsis;
-    }
-    .empty {
-      padding: 40px 16px;
-      text-align: center;
-      color: var(--muted);
-      font-size: 13.5px;
-    }
-    #doc-view {
-      width: 100%;
-      height: 100%;
-      display: flex;
-      flex-direction: column;
-    }
-    .doc-bar {
-      height: 36px;
-      padding: 0 12px;
+    .list-item.list-item-selected { background-color: var(--selected); }
+    .list-item-icon {
+      width: 60px;
+      height: 48px;
       display: flex;
       align-items: center;
-      gap: 10px;
-      border-bottom: 1px solid var(--border);
-      font-size: 13px;
+      justify-content: center;
+      flex: 0 0 60px;
     }
-    .doc-back {
-      border: 1px solid var(--border);
-      background: transparent;
+    .list-item-icon > img { max-width: 32px; max-height: 32px; object-fit: contain; }
+    .list-item-content { flex: 1; min-width: 0; }
+    .list-item-content > div {
+      overflow: hidden;
+      text-overflow: ellipsis;
+      white-space: nowrap;
+    }
+    .list-item-title {
       color: var(--fg);
-      border-radius: 5px;
-      padding: 3px 9px;
-      cursor: pointer;
+      padding-top: 3px;
+      height: 24px;
+      line-height: 24px;
+      font-size: 14px;
+    }
+    .list-item-description {
+      color: var(--muted);
+      line-height: 16px;
       font-size: 12px;
     }
-    .doc-back:hover { border-color: var(--accent); color: var(--accent); }
-    #doc-frame {
-      flex: 1;
+    .quick-idx {
+      position: absolute;
+      top: 0;
+      right: 0;
+      width: 60px;
+      height: 48px;
+      line-height: 48px;
+      text-align: center;
+      font-size: 16px;
+      font-weight: 200;
+      color: var(--idx-fg);
+      opacity: 0.45;
+      pointer-events: none;
+    }
+    .empty {
+      color: #8e8e8e;
       width: 100%;
+      text-align: center;
+      font-size: 14px;
+      padding-top: 28px;
+    }
+
+    /* Exact 32% / 68% Split Doc Template (.doc-container) */
+    .doc-container {
+      display: flex;
+      position: fixed;
+      inset: 0;
+      overflow: hidden;
+      border-top: 1px solid var(--border);
+    }
+    .doc-menu {
+      width: 32%;
+      height: 100%;
+      overflow-x: hidden;
+      overflow-y: auto;
+      border-right: 1px solid var(--border);
+      user-select: none;
+      padding: 6px 0;
+    }
+    .doc-menu::-webkit-scrollbar { width: 4px; }
+    .doc-menu::-webkit-scrollbar-thumb { background: var(--scroll); border-radius: 3px; }
+    .doc-item {
+      min-height: 28px;
+      padding: 6px 12px;
+      cursor: pointer;
+    }
+    .doc-item:hover { background: var(--hover); }
+    .doc-item.doc-item-selected { background-color: var(--selected); }
+    .doc-item-t {
+      color: var(--fg);
+      font-size: 13.5px;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      white-space: nowrap;
+    }
+    .doc-item-d {
+      color: var(--muted);
+      line-height: 16px;
+      font-size: 12px;
+      margin-top: 2px;
+      display: -webkit-box;
+      -webkit-box-orient: vertical;
+      -webkit-line-clamp: 2;
+      overflow: hidden;
+    }
+    .doc-content {
+      position: relative;
+      width: 68%;
+      height: 100%;
+      background: #ffffff;
+    }
+    .doc-content > iframe {
+      position: absolute;
+      inset: 0;
+      width: 100%;
+      height: 100%;
       border: 0;
-      background: var(--doc-bg);
+      outline: 0;
     }
   </style>
 </head>
 <body>
-  <div id="list-view"></div>
-  <div id="doc-view" hidden>
-    <div class="doc-bar">
-      <button id="doc-back" class="doc-back" type="button">← 返回列表</button>
-      <span id="doc-title"></span>
+  <div id="list-view" class="list"></div>
+  <div id="doc-view" class="doc-container" hidden>
+    <div id="doc-menu" class="doc-menu"></div>
+    <div class="doc-content">
+      <iframe id="doc-frame" sandbox="allow-same-origin allow-scripts"></iframe>
     </div>
-    <iframe id="doc-frame" sandbox="allow-same-origin allow-scripts"></iframe>
   </div>
   <script>
     (function () {
       const listEl = document.getElementById('list-view')
       const docView = document.getElementById('doc-view')
+      const docMenu = document.getElementById('doc-menu')
       const docFrame = document.getElementById('doc-frame')
-      const docTitle = document.getElementById('doc-title')
-      const ROW_HEIGHT = 54
+      const ROW_HEIGHT = 48
       const MAX_HEIGHT = 540
+      const DEFAULT_ICON = 'data:image/svg+xml,' + encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 40 40"><defs><linearGradient id="g" x1="0" y1="0" x2="1" y2="1"><stop offset="0%" stop-color="#8B7DF8"/><stop offset="100%" stop-color="#299EF9"/></linearGradient></defs><circle cx="20" cy="20" r="18" fill="url(#g)"/><path d="M20 9.5l9.5 5.2v10.6L20 30.5l-9.5-5.2V14.7z" fill="none" stroke="#fff" stroke-width="2.5" stroke-linejoin="round"/></svg>')
 
       let currentAction = null
       let currentMode = null
@@ -151,14 +201,17 @@
 
       function setSelected(next) {
         if (!items.length) return
-        const prevEl = listEl.children[selected]
-        if (prevEl) prevEl.classList.remove('active')
+        const container = currentMode === 'doc' ? docMenu : listEl
+        const cls = currentMode === 'doc' ? 'doc-item-selected' : 'list-item-selected'
+        const prevEl = container.children[selected]
+        if (prevEl) prevEl.classList.remove(cls)
         selected = (next + items.length) % items.length
-        const curEl = listEl.children[selected]
+        const curEl = container.children[selected]
         if (curEl) {
-          curEl.classList.add('active')
+          curEl.classList.add(cls)
           curEl.scrollIntoView({ block: 'nearest' })
         }
+        if (currentMode === 'doc') openDocItem(items[selected]?._doc || items[selected])
       }
 
       function renderList(nextItems) {
@@ -177,56 +230,82 @@
           const row = document.createElement('div')
           row.className = 'list-item'
           const icon = document.createElement('div')
-          icon.className = 'item-icon'
-          if (item.icon && typeof item.icon === 'string') {
-            const img = document.createElement('img')
-            img.src = item.icon
-            img.alt = ''
-            img.onerror = () => { icon.textContent = '◇' }
-            icon.append(img)
-          } else {
-            icon.textContent = '◇'
-          }
+          icon.className = 'list-item-icon'
+          const img = document.createElement('img')
+          img.src = (item.icon && typeof item.icon === 'string') ? item.icon : DEFAULT_ICON
+          img.alt = ''
+          img.onerror = () => { img.src = DEFAULT_ICON }
+          icon.append(img)
+
           const body = document.createElement('div')
-          body.className = 'item-body'
+          body.className = 'list-item-content'
           const title = document.createElement('div')
-          title.className = 'item-title'
+          title.className = 'list-item-title'
           title.textContent = String(item.title ?? '')
           const desc = document.createElement('div')
-          desc.className = 'item-desc'
+          desc.className = 'list-item-description'
           desc.textContent = String(item.description ?? '')
           body.append(title, desc)
           row.append(icon, body)
+
+          if (idx < 9) {
+            const q = document.createElement('span')
+            q.className = 'quick-idx'
+            q.textContent = String(idx + 1)
+            row.append(q)
+          }
+
           row.addEventListener('pointerenter', () => setSelected(idx))
           row.addEventListener('click', () => triggerSelect(idx))
           return row
         }))
 
         setSelected(0)
-        const desired = Math.min(MAX_HEIGHT, Math.max(ROW_HEIGHT * 2, items.length * ROW_HEIGHT + 8))
+        const desired = Math.min(MAX_HEIGHT, Math.max(ROW_HEIGHT * 2, items.length * ROW_HEIGHT))
         window.utools.setExpendHeight(desired)
       }
 
       function openDocItem(item) {
         if (!item) return
-        docTitle.textContent = item.t || item.title || ''
-        if (item.p) {
-          docFrame.src = item.p
-        } else if (item.url) {
-          docFrame.src = item.url
-        } else {
-          docFrame.srcdoc = `<pre style="padding:16px;white-space:pre-wrap;font-family:system-ui">${String(item.d || item.description || '')}</pre>`
-        }
+        if (item.p) docFrame.src = item.p
+        else if (item.url) docFrame.src = item.url
+        else docFrame.srcdoc = `<pre style="padding:16px;white-space:pre-wrap;font-family:system-ui;line-height:1.6">${String(item.d || item.description || '')}</pre>`
+      }
+
+      function renderDocList(nextItems) {
         listEl.hidden = true
         docView.hidden = false
-        window.utools.setExpendHeight(580)
+        items = Array.isArray(nextItems) ? nextItems : []
+        selected = 0
+        window.utools.setExpendHeight(540)
+
+        if (!items.length) {
+          docMenu.innerHTML = '<div class="empty">无匹配文档</div>'
+          docFrame.srcdoc = ''
+          return
+        }
+
+        docMenu.replaceChildren(...items.map((item, idx) => {
+          const row = document.createElement('div')
+          row.className = 'doc-item'
+          const t = document.createElement('div')
+          t.className = 'doc-item-t'
+          t.textContent = String(item.title ?? '')
+          const d = document.createElement('div')
+          d.className = 'doc-item-d'
+          d.textContent = String(item.description ?? '')
+          row.append(t, d)
+          row.addEventListener('click', () => setSelected(idx))
+          return row
+        }))
+        setSelected(0)
       }
 
       function triggerSelect(idx) {
         const item = items[idx]
         if (!item) return
         if (currentMode === 'doc') {
-          openDocItem(item._doc || item)
+          setSelected(idx)
           return
         }
         if (currentArgs && typeof currentArgs.select === 'function') {
@@ -238,19 +317,7 @@
         }
       }
 
-      document.getElementById('doc-back').addEventListener('click', () => {
-        docView.hidden = true
-        listEl.hidden = false
-      })
-
       window.addEventListener('keydown', e => {
-        if (!docView.hidden) {
-          if (e.key === 'Escape') {
-            docView.hidden = true
-            listEl.hidden = false
-          }
-          return
-        }
         if (!items.length) return
         if (e.key === 'ArrowDown' || e.key === 'Tab') {
           e.preventDefault()
@@ -328,13 +395,13 @@
           }))
           window.utools.setSubInput(({ text }) => {
             const q = String(text || '').trim().toLowerCase()
-            if (!q) { renderList(toRows(docIndexes)); return }
+            if (!q) { renderDocList(toRows(docIndexes)); return }
             const filtered = docIndexes.filter(d => (
               `${d.t || ''} ${d.d || ''} ${d.p || ''}`.toLowerCase().includes(q)
             ))
-            renderList(toRows(filtered))
+            renderDocList(toRows(filtered))
           }, currentArgs.placeholder || '搜索文档…', true)
-          renderList(toRows(docIndexes))
+          renderDocList(toRows(docIndexes))
         }
       })
 

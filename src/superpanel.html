@@ -3,59 +3,91 @@
 <head>
   <meta charset="utf-8">
   <meta http-equiv="Content-Security-Policy" content="default-src 'self' 'unsafe-inline'; img-src 'self' orbit-icon: data:; object-src 'none'; base-uri 'none'">
-  <title>超级面板</title>
+  <title>Orbit 超级面板</title>
   <style>
+    /* Pixel-accurate uTools 8.0.2 Super Panel (dist/voice/index.js — 340px wide, 56px header, 34px rows, 4x85px grid, 24px footer) */
     :root {
-      --bg: rgba(245, 245, 247, 0.94);
-      --fg: #101010;
+      --bg: #f5f5f7;
+      --fg: #000000;
       --muted: rgba(0, 0, 0, 0.65);
+      --icon-muted: #666666;
       --border: #cecece;
-      --hover: rgba(0, 0, 0, 0.05);
-      --selected: rgba(10, 10, 10, 0.12);
+      --divider: rgba(0, 0, 0, 0.08);
+      --hover: rgba(10, 10, 10, 0.12);
       --match: #F18325;
-      --chip-bg: rgba(0, 0, 0, 0.05);
+      --scroll: rgba(0, 0, 0, 0.16);
+      --tip-bg: rgba(97, 97, 97, 0.92);
     }
     :root[data-theme="dark"] {
-      --bg: rgba(26, 26, 28, 0.94);
-      --fg: rgba(255, 255, 255, 0.94);
-      --muted: rgba(255, 255, 255, 0.65);
+      --bg: #1e1e1f;
+      --fg: rgba(255, 255, 255, 0.95);
+      --muted: rgba(255, 255, 255, 0.68);
+      --icon-muted: #ababab;
       --border: #515151;
-      --hover: rgba(255, 255, 255, 0.06);
-      --selected: rgba(255, 255, 255, 0.13);
+      --divider: rgba(255, 255, 255, 0.10);
+      --hover: rgba(255, 255, 255, 0.13);
       --match: #FFA726;
-      --chip-bg: rgba(255, 255, 255, 0.08);
+      --scroll: rgba(255, 255, 255, 0.20);
+      --tip-bg: rgba(70, 70, 74, 0.95);
     }
-    * { box-sizing: border-box; }
+    :root[data-acrylic="true"] {
+      --bg: rgba(245, 245, 247, 0.72);
+      --border: transparent;
+    }
+    :root[data-theme="dark"][data-acrylic="true"] {
+      --bg: rgba(22, 22, 22, 0.72);
+      --border: transparent;
+    }
+
+    *, *::before, *::after { box-sizing: border-box; }
     [hidden] { display: none !important; }
     ::-webkit-scrollbar { width: 3px; height: 3px; }
     ::-webkit-scrollbar-track { background: transparent; }
-    ::-webkit-scrollbar-thumb { background: rgba(128, 128, 128, 0.25); border-radius: 4px; }
+    ::-webkit-scrollbar-thumb { background: var(--scroll); border-radius: 4px; }
+
     html, body {
       margin: 0;
       padding: 0;
       width: 340px;
+      height: 100%;
       overflow: hidden;
-      background: transparent;
+      background-color: var(--bg);
       color: var(--fg);
-      font-family: system-ui, "PingFang SC", "Helvetica Neue", "Microsoft Yahei", sans-serif;
+      font-family: system-ui, -apple-system, "PingFang SC", "Helvetica Neue", "Microsoft Yahei", sans-serif;
+      -webkit-font-smoothing: antialiased;
       user-select: none;
     }
+
     .voice-panel {
+      position: fixed;
+      inset: 0;
       width: 340px;
-      background: var(--bg);
-      border: 1px solid var(--border);
+      height: 100%;
       display: flex;
       flex-direction: column;
       overflow: hidden;
+      background-color: var(--bg);
+      border: 1px solid var(--border);
     }
+    :root[data-acrylic="true"] .voice-panel {
+      border: 0;
+      box-shadow: inset 0 0 0 0.5px rgba(0, 0, 0, 0.08);
+    }
+    :root[data-theme="dark"][data-acrylic="true"] .voice-panel {
+      border: 0;
+      box-shadow: inset 0 0 0 0.5px rgba(255, 255, 255, 0.14);
+    }
+
+    /* 56px Header */
     .voice-panel-header {
       position: relative;
       height: 56px;
+      flex: 0 0 56px;
       display: flex;
       align-items: center;
-      -webkit-app-region: drag;
     }
     .logo {
+      position: relative;
       height: 56px;
       width: 56px;
       flex: 0 0 56px;
@@ -63,7 +95,6 @@
       align-items: center;
       justify-content: center;
       cursor: pointer;
-      -webkit-app-region: no-drag;
     }
     .logo > img {
       width: 28px;
@@ -72,6 +103,7 @@
       transition: transform 180ms cubic-bezier(0.2, 0.8, 0.2, 1);
     }
     .logo:hover > img { transform: scale(1.04); }
+
     .match-label {
       flex: 1;
       min-width: 0;
@@ -79,10 +111,11 @@
       color: var(--muted);
       padding-right: 12px;
       font-size: 14px;
+      line-height: 1;
       display: flex;
       justify-content: space-between;
       align-items: center;
-      gap: 6px;
+      gap: 8px;
     }
     .match-text {
       flex: 1;
@@ -91,54 +124,46 @@
       text-overflow: ellipsis;
       white-space: nowrap;
     }
-    .ctx-thumb {
-      width: 28px;
-      height: 28px;
-      border-radius: 4px;
-      object-fit: cover;
-      border: 1px solid var(--border);
-      flex: 0 0 auto;
-    }
-    .gear-btn {
-      width: 26px;
-      height: 26px;
+    .settings-trigger {
       border: 0;
-      border-radius: 6px;
       background: transparent;
       color: var(--muted);
+      width: 24px;
+      height: 24px;
+      border-radius: 5px;
       cursor: pointer;
-      display: grid;
-      place-items: center;
-      font-size: 14px;
-      opacity: 0.45;
-      transition: opacity 180ms ease, background 150ms ease;
-      -webkit-app-region: no-drag;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      opacity: 0.4;
+      transition: opacity 180ms ease, background-color 120ms ease;
+      padding: 0;
+      flex: 0 0 24px;
     }
-    .voice-panel-header:hover .gear-btn { opacity: 1; }
-    .gear-btn:hover { background: var(--hover); color: var(--fg); }
+    .voice-panel-header:hover .settings-trigger { opacity: 0.85; }
+    .settings-trigger:hover { opacity: 1 !important; background: var(--hover); }
 
-    /* Exact uTools 8.0.2 34px feature rows */
-    .feature-rows {
+    /* Scrollable Middle Body */
+    .search-result {
+      flex: 1;
+      min-height: 0;
       display: flex;
       flex-direction: column;
-      max-height: 238px;
+      overflow-x: hidden;
       overflow-y: auto;
     }
+
+    /* 34px Matched / Context Feature Rows */
     .feature-row {
       height: 34px;
       min-height: 34px;
       display: flex;
       align-items: center;
       cursor: pointer;
-      border: 0;
-      background: transparent;
-      color: var(--fg);
-      padding: 0;
-      width: 100%;
-      text-align: left;
+      transition: background-color 80ms ease;
     }
-    .feature-row:hover { background: var(--hover); }
-    .feature-row.active { background: var(--selected) !important; }
+    .feature-row:hover,
+    .feature-row.selected { background-color: var(--hover); }
     .feature-icon {
       width: 48px;
       height: 34px;
@@ -146,234 +171,304 @@
       display: flex;
       align-items: center;
       justify-content: center;
-      font-size: 15px;
     }
-    .feature-icon > img { width: 20px; height: 20px; object-fit: contain; border-radius: 4px; }
+    .feature-icon img { width: 20px; height: 20px; object-fit: contain; }
     .feature-label {
       flex: 1;
       min-width: 0;
-      font-size: 14px;
+      padding-right: 12px;
       line-height: 34px;
+      font-size: 14px;
       overflow: hidden;
       text-overflow: ellipsis;
       white-space: nowrap;
-      padding-right: 12px;
     }
 
-    /* Exact uTools 8.0.2 4-column 85x85 pinned grid (4 * 85 = 340px) */
+    /* 4-column 85x85 Pinned Grid (.menus-box) */
+    .menus-divider {
+      height: 1px;
+      background: var(--divider);
+      margin: 2px 0;
+    }
     .menus-box {
-      width: 340px;
-      display: flex;
-      flex-wrap: wrap;
-      align-content: flex-start;
-      max-height: 255px;
-      overflow-y: auto;
-      border-top: 1px solid rgba(128, 128, 128, 0.12);
+      width: 100%;
+      display: grid;
+      grid-template-columns: repeat(4, 1fr);
     }
     .menus-item {
-      width: 84.5px;
+      width: 100%;
       height: 85px;
-      border: 0;
-      background: transparent;
-      color: var(--fg);
-      padding: 0;
       cursor: pointer;
       display: flex;
       flex-direction: column;
       align-items: center;
+      transition: background-color 80ms ease;
     }
-    .menus-item:hover { background: var(--hover); }
-    .menus-item.active { background: var(--selected) !important; }
-    .menus-icon-wrap {
-      width: 100%;
-      height: 48px;
+    .menus-item:hover,
+    .menus-item.selected { background-color: var(--hover); }
+    .menus-item-icon-wrap {
       padding-top: 4px;
+      height: 48px;
+      width: 100%;
+      display: flex;
+      justify-content: center;
+      align-items: center;
+    }
+    .menus-item-icon {
+      width: 28px;
+      height: 28px;
       display: flex;
       align-items: center;
       justify-content: center;
-      font-size: 19px;
     }
-    .menus-icon-wrap > img { width: 28px; height: 28px; object-fit: contain; border-radius: 6px; }
-    .menus-label {
+    .menus-item-icon img { width: 28px; height: 28px; object-fit: contain; }
+    .menus-item-label {
       width: 100%;
-      padding: 0 8px;
-      font-size: 12px;
+      padding: 0 6px;
       line-height: 1.25;
-      text-align: center;
+      font-size: 12px;
       display: -webkit-box;
       -webkit-box-orient: vertical;
       -webkit-line-clamp: 2;
       overflow: hidden;
-      word-break: break-all;
+      overflow-wrap: anywhere;
+      text-align: center;
+    }
+
+    /* Exact uTools 8.0.2 24px Bottom Footer (.menus-footer) */
+    .menus-footer {
+      height: 24px;
+      flex: 0 0 24px;
+      width: 100%;
+      padding: 0 8px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      cursor: default;
+    }
+    .menus-footer-side {
+      width: 60px;
+      display: flex;
+      align-items: center;
+      gap: 10px;
+    }
+    .menus-footer-side.right { justify-content: flex-end; }
+    .footer-btn {
+      border: 0;
+      background: transparent;
+      color: var(--icon-muted);
+      height: 20px;
+      padding: 0 2px;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      cursor: pointer;
+      opacity: 0.72;
+      transition: opacity 120ms ease;
+    }
+    .footer-btn:hover { opacity: 1; }
+    .footer-pagination {
+      font-size: 11.5px;
+      color: var(--icon-muted);
+      opacity: 0.78;
+      font-variant-numeric: tabular-nums;
     }
   </style>
 </head>
 <body>
-  <div class="voice-panel" id="shell">
+  <div class="voice-panel">
     <div class="voice-panel-header">
-      <div class="logo" id="btn-logo" title="打开 Orbit">
-        <img src="../assets/orbit.png" alt="Orbit">
+      <div id="logo-btn" class="logo" title="呼出主搜索框">
+        <img src="../assets/orbit.png" alt="Orbit" draggable="false">
       </div>
       <div class="match-label">
-        <img class="ctx-thumb" id="ctx-thumb" alt="" hidden>
-        <span class="match-text" id="ctx-preview">超级面板</span>
-        <button class="gear-btn" id="btn-settings" title="超级面板设置">⚙</button>
+        <span id="ctx-text" class="match-text">超级面板</span>
+        <button id="btn-settings" class="settings-trigger" type="button" title="超级面板设置">
+          <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/></svg>
+        </button>
       </div>
     </div>
-    <div class="feature-rows" id="rows"></div>
-    <div class="menus-box" id="menus"></div>
+
+    <div id="content" class="search-result"></div>
+
+    <div class="menus-footer">
+      <div class="menus-footer-side">
+        <span class="footer-btn" title="上下方向键选择 · 回车执行 · Esc 隐藏">
+          <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"/><path d="M9.09 9a3 3 0 0 1 5.83 1c0 2-3 3-3 3"/><line x1="12" y1="17" x2="12.01" y2="17"/></svg>
+        </span>
+      </div>
+      <span id="footer-page" class="footer-pagination">1 / 1</span>
+      <div class="menus-footer-side right">
+        <button id="footer-settings" class="footer-btn" type="button" title="自定义超级面板固定功能">
+          <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/></svg>
+        </button>
+      </div>
+    </div>
   </div>
+
   <script>
-    const rowsEl = document.getElementById('rows')
-    const menusEl = document.getElementById('menus')
-    const shellEl = document.getElementById('shell')
-    let flatButtons = []
-    let selected = 0
-
-    function setTheme(dark) {
-      document.documentElement.dataset.theme = dark ? 'dark' : 'light'
+    const SVG_ICONS = {
+      search: 'data:image/svg+xml,' + encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 40 40"><defs><linearGradient id="g" x1="0" y1="0" x2="1" y2="1"><stop offset="0%" stop-color="#38BDF8"/><stop offset="100%" stop-color="#1276C5"/></linearGradient></defs><circle cx="17.5" cy="17.5" r="10.5" fill="none" stroke="url(#g)" stroke-width="3.6"/><line x1="25.2" y1="25.2" x2="34" y2="34" stroke="url(#g)" stroke-width="3.8" stroke-linecap="round"/></svg>'),
+      settings: 'data:image/svg+xml,' + encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 40 40"><defs><linearGradient id="g" x1="0" y1="0" x2="1" y2="1"><stop offset="0%" stop-color="#3A3C42"/><stop offset="100%" stop-color="#1F2024"/></linearGradient></defs><circle cx="20" cy="20" r="18" fill="url(#g)"/><path d="M14.5 11.5h11l5.5 8.5-5.5 8.5h-11L9 20z" fill="none" stroke="#F4F4F5" stroke-width="2.5" stroke-linejoin="round"/><circle cx="20" cy="20" r="4" fill="none" stroke="#F4F4F5" stroke-width="2.5"/></svg>'),
+      clipboard: 'data:image/svg+xml,' + encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 40 40"><defs><linearGradient id="g" x1="0" y1="0" x2="0" y2="1"><stop offset="0%" stop-color="#34D399"/><stop offset="100%" stop-color="#0F9D8A"/></linearGradient></defs><rect x="8" y="8" width="24" height="28" rx="4.5" fill="url(#g)"/><rect x="14" y="4.5" width="12" height="6" rx="2.5" fill="#E2E8F0"/><path d="M13.5 17.5h13M13.5 23h13M13.5 28.5h8.5" stroke="#fff" stroke-width="2.2" stroke-linecap="round" opacity="0.92"/></svg>'),
+      folder: 'data:image/svg+xml,' + encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 40 40"><defs><linearGradient id="g" x1="0" y1="0" x2="0" y2="1"><stop offset="0%" stop-color="#60B5FF"/><stop offset="100%" stop-color="#257FE6"/></linearGradient></defs><path d="M5 12.5A3.5 3.5 0 0 1 8.5 9h7.8l3 3.2h12.2A3.5 3.5 0 0 1 35 15.7v15.8A3.5 3.5 0 0 1 31.5 35h-23A3.5 3.5 0 0 1 5 31.5z" fill="url(#g)"/></svg>'),
+      url: 'data:image/svg+xml,' + encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 40 40"><defs><linearGradient id="g" x1="0" y1="0" x2="1" y2="1"><stop offset="0%" stop-color="#38BDF8"/><stop offset="100%" stop-color="#2563EB"/></linearGradient></defs><circle cx="20" cy="20" r="17.5" fill="url(#g)"/><path d="M14.5 25.5L25.5 14.5M17 14.5h8.5V23" fill="none" stroke="#fff" stroke-width="2.8" stroke-linecap="round" stroke-linejoin="round"/></svg>'),
+      plugin: 'data:image/svg+xml,' + encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 40 40"><defs><linearGradient id="g" x1="0" y1="0" x2="1" y2="1"><stop offset="0%" stop-color="#8B7DF8"/><stop offset="100%" stop-color="#299EF9"/></linearGradient></defs><circle cx="20" cy="20" r="18" fill="url(#g)"/><path d="M20 9.5l9.5 5.2v10.6L20 30.5l-9.5-5.2V14.7z" fill="none" stroke="#fff" stroke-width="2.5" stroke-linejoin="round"/><path d="M10.8 14.9L20 20l9.2-5.1M20 20v10.4" fill="none" stroke="#fff" stroke-width="2.4" stroke-linecap="round"/></svg>'),
+      clear: 'data:image/svg+xml,' + encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 40 40"><defs><linearGradient id="g" x1="0" y1="0" x2="0" y2="1"><stop offset="0%" stop-color="#8A8E99"/><stop offset="100%" stop-color="#60636D"/></linearGradient></defs><path d="M20 5.5a3.5 3.5 0 0 1 3.5 3.5v3.5h6.5a3.2 3.2 0 0 1 0 6.4H10a3.2 3.2 0 0 1 0-6.4h6.5V9A3.5 3.5 0 0 1 20 5.5z" fill="url(#g)"/><path d="M10.5 21.8h19.8c0 5.2-1.8 10.6-5.2 13.7H7.2c2.2-3.3 3.3-8.2 3.3-13.7z" fill="url(#g)"/></svg>'),
+      super: 'data:image/svg+xml,' + encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 40 40"><defs><linearGradient id="g" x1="0" y1="0" x2="1" y2="1"><stop offset="0%" stop-color="#FBBF24"/><stop offset="100%" stop-color="#F97316"/></linearGradient></defs><path d="M22.5 5L9.5 22.5h9L16.5 35l14-18.5h-9.2z" fill="url(#g)" stroke="url(#g)" stroke-width="1.2" stroke-linejoin="round"/></svg>'),
+      capture: 'data:image/svg+xml,' + encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 40 40"><defs><linearGradient id="g" x1="0" y1="0" x2="1" y2="1"><stop offset="0%" stop-color="#38BDF8"/><stop offset="100%" stop-color="#1D8FE1"/></linearGradient></defs><path d="M11 6v21a3 3 0 0 0 3 3h20M6 11h21a3 3 0 0 1 3 3v20" fill="none" stroke="url(#g)" stroke-width="3.8" stroke-linecap="round" stroke-linejoin="round"/></svg>'),
+      colorpick: 'data:image/svg+xml,' + encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 40 40"><defs><linearGradient id="g" x1="0" y1="1" x2="1" y2="0"><stop offset="0%" stop-color="#F27968"/><stop offset="55%" stop-color="#9A7276"/><stop offset="100%" stop-color="#656871"/></linearGradient></defs><path d="M22.2 12.4l5.4 5.4-14.2 14.2a3.8 3.8 0 0 1-5.4-5.4z" fill="url(#g)"/><path d="M21 9.5l9.5 9.5M26.8 10.2l3-3a3.2 3.2 0 1 1 4.5 4.5l-3 3" fill="none" stroke="#656871" stroke-width="4.2" stroke-linecap="round" stroke-linejoin="round"/></svg>'),
+      localopen: 'data:image/svg+xml,' + encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 40 40"><defs><linearGradient id="g" x1="0" y1="0" x2="0" y2="1"><stop offset="0%" stop-color="#5EB6FF"/><stop offset="100%" stop-color="#1E88E5"/></linearGradient></defs><path d="M5 12.5A3.5 3.5 0 0 1 8.5 9h7.8l3 3.2h12.2A3.5 3.5 0 0 1 35 15.7v15.8A3.5 3.5 0 0 1 31.5 35h-23A3.5 3.5 0 0 1 5 31.5z" fill="url(#g)"/></svg>')
     }
 
-    function updateActive(next) {
-      if (!flatButtons.length) return
-      flatButtons[selected]?.classList.remove('active')
-      selected = (next + flatButtons.length) % flatButtons.length
-      flatButtons[selected]?.classList.add('active')
-      flatButtons[selected]?.scrollIntoView({ block: 'nearest' })
+    let flatActions = []
+    let selectedIdx = 0
+
+    function resolveIcon(item) {
+      return item.iconUrl || SVG_ICONS[item.icon] || SVG_ICONS.plugin
     }
 
-    const SP_SVG_ICONS = {
-      '◇': 'data:image/svg+xml,' + encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 32 32"><rect width="32" height="32" rx="8" fill="#7c3aed"/><polygon points="16,7.5 24,16 16,24.5 8,16" fill="none" stroke="#fff" stroke-width="2.2"/></svg>'),
-      '⌕': 'data:image/svg+xml,' + encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 32 32"><rect width="32" height="32" rx="8" fill="#2563eb"/><circle cx="14.5" cy="14.5" r="5.5" fill="none" stroke="#fff" stroke-width="2.4"/><line x1="18.8" y1="18.8" x2="23.5" y2="23.5" stroke="#fff" stroke-width="2.4" stroke-linecap="round"/></svg>'),
-      '⚡': 'data:image/svg+xml,' + encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 32 32"><rect width="32" height="32" rx="8" fill="#f59e0b"/><path d="M17.5 7L10 17h6l-1.5 8L22 15h-6l1.5-8z" fill="#fff"/></svg>'),
-      '▤': 'data:image/svg+xml,' + encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 32 32"><rect width="32" height="32" rx="8" fill="#0d9488"/><rect x="9" y="9" width="14" height="16" rx="2" fill="none" stroke="#fff" stroke-width="2"/><rect x="12.5" y="6.5" width="7" height="4" rx="1.2" fill="#fff"/></svg>'),
-      '🧹': 'data:image/svg+xml,' + encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 32 32"><rect width="32" height="32" rx="8" fill="#ef4444"/><path d="M10 12h12M12 12l1 11h6l1-11M14 9h4" fill="none" stroke="#fff" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"/></svg>'),
-      '✂': 'data:image/svg+xml,' + encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 32 32"><rect width="32" height="32" rx="8" fill="#0ea5e9"/><path d="M10 13V10h3M19 10h3v3M22 19v3h-3M13 22h-3v-3" fill="none" stroke="#fff" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/><circle cx="16" cy="16" r="2.5" fill="#fff"/></svg>'),
-      '🎨': 'data:image/svg+xml,' + encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 32 32"><rect width="32" height="32" rx="8" fill="#ec4899"/><path d="M21 11l-7.5 7.5-3.5 1 1-3.5L18.5 8.5a1.8 1.8 0 0 1 2.5 2.5z" fill="#fff"/></svg>'),
-      '📌': 'data:image/svg+xml,' + encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 32 32"><rect width="32" height="32" rx="8" fill="#10b981"/><path d="M9 12.5A1.5 1.5 0 0 1 10.5 11h4l2 2h5a1.5 1.5 0 0 1 1.5 1.5v6A1.5 1.5 0 0 1 21.5 22h-11A1.5 1.5 0 0 1 9 20.5z" fill="#fff"/></svg>'),
-      '📁': 'data:image/svg+xml,' + encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 32 32"><rect width="32" height="32" rx="8" fill="#d97706"/><path d="M7.5 11.5a1.5 1.5 0 0 1 1.5-1.5h5l2 2h7a1.5 1.5 0 0 1 1.5 1.5v8a1.5 1.5 0 0 1-1.5 1.5H9a1.5 1.5 0 0 1-1.5-1.5z" fill="#fff"/></svg>'),
-      '↗': 'data:image/svg+xml,' + encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 32 32"><rect width="32" height="32" rx="8" fill="#0ea5e9"/><path d="M11 21L21 11M13.5 11H21v7.5" fill="none" stroke="#fff" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/></svg>'),
-      '=': 'data:image/svg+xml,' + encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 32 32"><rect width="32" height="32" rx="8" fill="#f18325"/><path d="M10 13.5h12M10 18.5h12" stroke="#fff" stroke-width="2.6" stroke-linecap="round"/></svg>'),
-      '⚙': 'data:image/svg+xml,' + encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 32 32"><rect width="32" height="32" rx="8" fill="#525866"/><circle cx="16" cy="16" r="4" fill="none" stroke="#fff" stroke-width="2.2"/><path d="M16 7v2.5M16 22.5V25M7 16h2.5M22.5 16H25" stroke="#fff" stroke-width="2.2" stroke-linecap="round"/></svg>'),
-      '🔒': 'data:image/svg+xml,' + encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 32 32"><rect width="32" height="32" rx="8" fill="#dc2626"/><rect x="10" y="14.5" width="12" height="9" rx="2" fill="#fff"/><path d="M12.5 14.5V12a3.5 3.5 0 0 1 7 0v2.5" fill="none" stroke="#fff" stroke-width="2.2"/></svg>'),
-      '🌐': 'data:image/svg+xml,' + encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 32 32"><rect width="32" height="32" rx="8" fill="#0284c7"/><circle cx="16" cy="16" r="7.5" fill="none" stroke="#fff" stroke-width="1.9"/><line x1="8.5" y1="16" x2="23.5" y2="16" stroke="#fff" stroke-width="1.7"/></svg>')
+    function setSelected(next) {
+      if (!flatActions.length) return
+      flatActions[selectedIdx]?.el.classList.remove('selected')
+      selectedIdx = (next + flatActions.length) % flatActions.length
+      flatActions[selectedIdx].el.classList.add('selected')
+      flatActions[selectedIdx].el.scrollIntoView({ block: 'nearest' })
     }
 
-    function appendIcon(container, item) {
-      const src = item.iconUrl || SP_SVG_ICONS[item.glyph || '◇']
-      if (src) {
-        const img = document.createElement('img')
-        img.src = src
-        img.alt = ''
-        img.onerror = () => { container.textContent = item.glyph || '◇' }
-        container.append(img)
-      } else {
-        container.textContent = item.glyph || '◇'
+    function runItem(item) {
+      window.superPanel.execute(item)
+    }
+
+    function render(payload) {
+      document.documentElement.dataset.theme = payload.dark ? 'dark' : 'light'
+      if (typeof payload.acrylic === 'boolean') {
+        document.documentElement.dataset.acrylic = payload.acrylic ? 'true' : 'false'
       }
-    }
+      document.getElementById('ctx-text').textContent = payload.contextSummary || '超级面板'
 
-    function render(data) {
-      setTheme(Boolean(data.dark))
-      const ctx = data.context || {}
-      const thumbEl = document.getElementById('ctx-thumb')
-      const previewEl = document.getElementById('ctx-preview')
+      const content = document.getElementById('content')
+      content.replaceChildren()
+      flatActions = []
+      selectedIdx = 0
 
-      thumbEl.hidden = true
-      if (ctx.type === 'img' && ctx.data) {
-        thumbEl.src = ctx.data
-        thumbEl.hidden = false
-        previewEl.textContent = '图片'
-      } else if (ctx.type === 'files' && ctx.data?.length) {
-        previewEl.textContent = ctx.data.length > 1
-          ? `${ctx.data[0].name} 等 ${ctx.data.length} 个文件`
-          : ctx.data[0].name
-      } else if (ctx.type === 'text' && ctx.data) {
-        previewEl.textContent = ctx.data.replace(/\s+/g, ' ').slice(0, 36)
-      } else if (ctx.folderPath) {
-        previewEl.textContent = ctx.folderPath
-      } else if (ctx.activeWindow?.app) {
-        previewEl.textContent = ctx.activeWindow.app
-      } else {
-        previewEl.textContent = '超级面板'
-      }
+      const matchedRows = []
+      const pinnedCells = []
 
-      rowsEl.replaceChildren()
-      menusEl.replaceChildren()
-      flatButtons = []
-      selected = 0
-
-      const rowItems = []
-      const gridItems = []
-      for (const sec of (data.sections || [])) {
+      for (const sec of payload.sections || []) {
         if (!sec.items?.length) continue
-        if (sec.title === '已固定到超级面板' || sec.title === '常用快捷功能') {
-          gridItems.push(...sec.items)
-        } else {
-          rowItems.push(...sec.items)
+        if (sec.key === 'pinned') pinnedCells.push(...sec.items)
+        else matchedRows.push(...sec.items)
+      }
+
+      for (const item of matchedRows) {
+        const idx = flatActions.length
+        const row = document.createElement('div')
+        row.className = 'feature-row'
+        const iconWrap = document.createElement('div')
+        iconWrap.className = 'feature-icon'
+        const img = document.createElement('img')
+        img.src = resolveIcon(item)
+        img.alt = ''
+        iconWrap.append(img)
+
+        const label = document.createElement('div')
+        label.className = 'feature-label'
+        label.textContent = item.label
+
+        row.append(iconWrap, label)
+        row.addEventListener('pointerenter', () => setSelected(idx))
+        row.addEventListener('click', () => runItem(item))
+        content.append(row)
+        flatActions.push({ item, el: row })
+      }
+
+      if (matchedRows.length && pinnedCells.length) {
+        const div = document.createElement('div')
+        div.className = 'menus-divider'
+        content.append(div)
+      }
+
+      if (pinnedCells.length) {
+        const grid = document.createElement('div')
+        grid.className = 'menus-box'
+        for (const item of pinnedCells) {
+          const idx = flatActions.length
+          const cell = document.createElement('div')
+          cell.className = 'menus-item'
+          cell.title = item.hint ? `${item.label}\n${item.hint}` : item.label
+
+          const iconOuter = document.createElement('div')
+          iconOuter.className = 'menus-item-icon-wrap'
+          const iconInner = document.createElement('div')
+          iconInner.className = 'menus-item-icon'
+          const img = document.createElement('img')
+          img.src = resolveIcon(item)
+          img.alt = ''
+          iconInner.append(img)
+          iconOuter.append(iconInner)
+
+          const label = document.createElement('div')
+          label.className = 'menus-item-label'
+          label.textContent = item.label
+
+          cell.append(iconOuter, label)
+          cell.addEventListener('pointerenter', () => setSelected(idx))
+          cell.addEventListener('click', () => runItem(item))
+          grid.append(cell)
+          flatActions.push({ item, el: cell })
         }
+        content.append(grid)
       }
 
-      rowsEl.hidden = !rowItems.length
-      for (const item of rowItems) {
-        const btn = document.createElement('button')
-        btn.type = 'button'
-        btn.className = 'feature-row'
-        btn.title = item.hint ? `${item.label}\n${item.hint}` : item.label
-        const icon = document.createElement('div')
-        icon.className = 'feature-icon'
-        appendIcon(icon, item)
-        const lbl = document.createElement('div')
-        lbl.className = 'feature-label'
-        lbl.textContent = item.label
-        btn.append(icon, lbl)
-        const idx = flatButtons.length
-        btn.addEventListener('pointerenter', () => updateActive(idx))
-        btn.addEventListener('click', () => window.superPanel.execute(item))
-        flatButtons.push(btn)
-        rowsEl.append(btn)
-      }
+      if (flatActions.length) setSelected(0)
 
-      menusEl.hidden = !gridItems.length
-      for (const item of gridItems) {
-        const btn = document.createElement('button')
-        btn.type = 'button'
-        btn.className = 'menus-item'
-        btn.title = item.hint ? `${item.label}\n${item.hint}` : item.label
-        const icon = document.createElement('div')
-        icon.className = 'menus-icon-wrap'
-        appendIcon(icon, item)
-        const lbl = document.createElement('div')
-        lbl.className = 'menus-label'
-        lbl.textContent = item.label
-        btn.append(icon, lbl)
-        const idx = flatButtons.length
-        btn.addEventListener('pointerenter', () => updateActive(idx))
-        btn.addEventListener('click', () => window.superPanel.execute(item))
-        flatButtons.push(btn)
-        menusEl.append(btn)
-      }
-
-      if (flatButtons.length) updateActive(0)
-      requestAnimationFrame(() => {
-        const h = Math.min(540, Math.max(120, Math.ceil(shellEl.offsetHeight)))
-        window.superPanel.resize(h)
-      })
+      // Exact height calculation (56 header + rows*34 + divider + gridRows*85 + 24 footer)
+      const gridRows = Math.ceil(pinnedCells.length / 4)
+      const dividerH = (matchedRows.length && pinnedCells.length) ? 5 : 0
+      const desired = Math.min(540, Math.max(120, 56 + matchedRows.length * 34 + dividerH + gridRows * 85 + 24))
+      window.superPanel.resize(desired)
     }
 
+    document.getElementById('logo-btn').addEventListener('click', () => {
+      window.superPanel.execute({ actionType: 'send-to-main', text: '' })
+    })
     document.getElementById('btn-settings').addEventListener('click', () => window.superPanel.openSettings())
-    document.getElementById('btn-logo').addEventListener('click', () => window.superPanel.execute({ kind: 'open-launcher', payload: '' }))
+    document.getElementById('footer-settings').addEventListener('click', () => window.superPanel.openSettings())
 
-    document.addEventListener('keydown', e => {
-      if (e.key === 'Escape') window.superPanel.hide()
-      else if (e.key === 'ArrowRight') { e.preventDefault(); updateActive(selected + 1) }
-      else if (e.key === 'ArrowLeft') { e.preventDefault(); updateActive(selected - 1) }
-      else if (e.key === 'ArrowDown') { e.preventDefault(); updateActive(selected + (selected >= rowsEl.childElementCount ? 4 : 1)) }
-      else if (e.key === 'ArrowUp') { e.preventDefault(); updateActive(selected - (selected >= rowsEl.childElementCount + 4 ? 4 : 1)) }
-      else if (e.key === 'Enter') { e.preventDefault(); flatButtons[selected]?.click() }
+    window.addEventListener('keydown', e => {
+      if (e.key === 'Escape') {
+        e.preventDefault()
+        window.superPanel.hide()
+      } else if (e.key === 'ArrowDown') {
+        e.preventDefault()
+        setSelected(selectedIdx + 1)
+      } else if (e.key === 'ArrowUp') {
+        e.preventDefault()
+        setSelected(selectedIdx - 1)
+      } else if (e.key === 'ArrowRight') {
+        e.preventDefault()
+        setSelected(selectedIdx + 1)
+      } else if (e.key === 'ArrowLeft') {
+        e.preventDefault()
+        setSelected(selectedIdx - 1)
+      } else if (e.key === 'Enter' && flatActions[selectedIdx]) {
+        e.preventDefault()
+        runItem(flatActions[selectedIdx].item)
+      }
     })
 
     window.superPanel.onShow(render)
-    window.superPanel.onTheme(setTheme)
+    window.superPanel.onTheme(info => {
+      if (typeof info === 'boolean') {
+        document.documentElement.dataset.theme = info ? 'dark' : 'light'
+      } else if (info && typeof info === 'object') {
+        document.documentElement.dataset.theme = info.dark ? 'dark' : 'light'
+        if (typeof info.acrylic === 'boolean') {
+          document.documentElement.dataset.acrylic = info.acrylic ? 'true' : 'false'
+        }
+      }
+    })
   </script>
 </body>
 </html>
